@@ -2759,3 +2759,221 @@ textarea::placeholder {
     scroll-behavior: auto !important;
   }
 }
+
+/* Toast with an undo action */
+.toast-action {
+  flex: none;
+  margin-left: 6px;
+  padding: 4px 10px;
+  border: 1px solid #b5cc9566;
+  border-radius: 5px;
+  background: transparent;
+  color: #e6f0d4;
+  font-size: 12px;
+}
+.toast-action:hover {
+  background: #ffffff14;
+}
+
+/* Pantry: pick a specific spirit */
+.refine-card {
+  margin: -6px 0 20px;
+  padding: 12px 14px;
+  border: 1px solid #ead9c4;
+  background: #fbf4ea;
+  border-radius: 7px;
+}
+.refine-card p {
+  margin: 0 0 9px;
+  color: #8d6a4c;
+  font-size: 11px;
+  line-height: 1.7;
+}
+.refine-card b {
+  color: #7a5236;
+}
+.refine-card div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.refine-card button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border: 1px solid #e3cbb0;
+  background: #fffdf8;
+  color: #8d6a4c;
+  border-radius: 5px;
+  font-size: 11px;
+}
+.refine-card button small {
+  color: #b56d4b;
+  font-weight: 600;
+}
+.refine-card .refine-skip {
+  border-color: transparent;
+  background: none;
+  color: #a99582;
+}
+
+/* Pantry: grouped quick picks */
+.group-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 12px;
+}
+.group-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  background: none;
+  color: #8a937c;
+  border-radius: 5px;
+  font-size: 11px;
+}
+.group-tabs button.active {
+  border-color: #d7dfc9;
+  background: #edf1e5;
+  color: var(--green);
+  font-weight: 600;
+}
+.group-tabs small {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #d8e3c8;
+  color: #4f6b42;
+  font-size: 9px;
+  line-height: 16px;
+  text-align: center;
+}
+.quick-pantry button.owned {
+  border-color: #c9d8b8;
+  background: #e5eed9;
+  color: #4f6b42;
+}
+
+/* Chat replies rendered from Markdown */
+.message-text.markdown {
+  white-space: normal;
+}
+.message-text.markdown > :first-child {
+  margin-top: 0;
+}
+.message-text.markdown > :last-child {
+  margin-bottom: 0;
+}
+.message-text.markdown p,
+.message-text.markdown ul,
+.message-text.markdown ol,
+.message-text.markdown blockquote,
+.message-text.markdown pre,
+.message-text.markdown .md-table {
+  margin: 0 0 9px;
+}
+.message-text.markdown ul,
+.message-text.markdown ol {
+  padding-left: 20px;
+}
+.message-text.markdown li + li {
+  margin-top: 2px;
+}
+.message-text.markdown h4 {
+  margin: 12px 0 5px;
+  font-family: var(--serif);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.message-text.markdown h4.md-h3 {
+  font-size: 13px;
+}
+.message-text.markdown strong {
+  color: #1e3a30;
+}
+.message-text.markdown code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #eef0e6;
+  font-size: 11px;
+}
+.message-text.markdown pre {
+  overflow-x: auto;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #eef0e6;
+}
+.message-text.markdown pre code {
+  padding: 0;
+  background: none;
+}
+.message-text.markdown blockquote {
+  padding-left: 11px;
+  border-left: 3px solid #d7dfc9;
+  color: #6f7a66;
+}
+.message-text.markdown hr {
+  margin: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.message-text.markdown a {
+  color: var(--orange);
+}
+.md-table {
+  overflow-x: auto;
+}
+.md-table table {
+  border-collapse: collapse;
+  min-width: 100%;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.md-table th,
+.md-table td {
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.md-table th {
+  background: #f3f5ec;
+  font-weight: 600;
+}
+.thinking-time {
+  color: #b3b9a6;
+  font-size: 11px;
+}
+
+/* Recipe detail: unit switch next to the serving control */
+.ingredient-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.unit-toggle {
+  display: flex;
+  border: 1px solid #dce3cf;
+  background: #f9fbf2;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.unit-toggle button {
+  height: 29px;
+  min-width: 34px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: #82966c;
+  font-size: 10px;
+}
+.unit-toggle button.active {
+  background: #e3ebd6;
+  color: var(--green);
+  font-weight: 600;
+}

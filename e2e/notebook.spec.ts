@@ -458,3 +458,67 @@ test("unsaved notes and recipe edits can be kept when closing is cancelled", asy
   expect(editPromptObserved).toBe(true);
   await expect(page.getByLabel("配方名称")).toHaveValue("未保存的新名字");
 });
+
+test("online replies render Markdown, link library recipes and survive a reload", async ({
+  page,
+}) => {
+  await seed(page, {
+    "mixology-api-settings-v1": JSON.stringify({
+      endpoint: "https://example.test/v1/chat/completions",
+      apiKey: "test-only-key",
+      model: "test-model",
+    }),
+  });
+  await page.route("https://example.test/v1/chat/completions", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        choices: [
+          {
+            message: {
+              content:
+                "### 推荐\n\n试试**内格罗尼**，用古典杯。\n\n| 材料 | 用量 |\n|---|---|\n| 金酒 | 30 ml |\n\n- 加冰搅拌\n- 橙皮装饰",
+            },
+          },
+        ],
+      }),
+    }),
+  );
+  await page.goto("/");
+  await navigate(page, "调酒师");
+  await page.getByLabel("给调酒师的消息").fill("推荐一杯苦一点的");
+  await page.getByRole("button", { name: "发送消息" }).click();
+  const reply = page.locator(".message.assistant").last();
+  await expect(reply.locator(".markdown strong", { hasText: "内格罗尼" })).toBeVisible();
+  await expect(reply.locator("table td").first()).toHaveText("金酒");
+  await expect(reply.locator(".markdown")).not.toContainText("**");
+  await expect(reply.locator(".recipe-row")).toHaveCount(1);
+  await expect(reply.locator(".recipe-row")).toContainText("内格罗尼");
+  await expect(page.getByText("连接测试成功")).toBeVisible();
+  await page.reload();
+  await navigate(page, "调酒师");
+  await expect(
+    page.locator(".message.assistant .recipe-row").first(),
+  ).toContainText("内格罗尼");
+  await expect(page.getByText("连接测试成功")).toBeVisible();
+});
+
+test("removing a pantry item can be undone and an empty pantry shows nothing nearly ready", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await navigate(page, "我的酒柜");
+  await expect(page.getByRole("heading", { name: /差一点就能调\s*0 杯/ })).toBeVisible();
+  await page.getByRole("button", { name: "金酒", exact: true }).click();
+  await page.getByRole("button", { name: "苦精与其他", exact: true }).click();
+  await page.getByRole("button", { name: "安格仕苦精", exact: true }).click();
+  await page.getByRole("button", { name: "移除金酒", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("已移除「金酒」");
+  await page.getByRole("button", { name: "撤销", exact: true }).click();
+  await expect(page.getByRole("button", { name: "移除金酒", exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem("mixology-pantry-v1")!).data,
+    ),
+  ).toEqual(["金酒", "安格仕苦精"]);
+});

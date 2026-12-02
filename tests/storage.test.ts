@@ -165,3 +165,41 @@ test('a snapshot failure prevents a multi-key import from changing data', () => 
   assert.deepEqual(storage.getPantry(), ['原有原料']);
   assert.deepEqual(storage.getRecipes(), []);
 });
+
+test('the state before an import survives later routine saves and can be restored', () => {
+  const backend = new FakeStorage();
+  const storage = createStorage(backend);
+  assert.equal(storage.savePantry(['金酒', '伏特加', '朗姆酒']).ok, true);
+  assert.equal(storage.getImportUndo(), null);
+  assert.equal(storage.importBackup(makeBackup(['苏打水'])).ok, true);
+  assert.ok(storage.getImportUndo());
+  // A routine change after the import replaces the regular snapshot only.
+  assert.equal(storage.saveNotebook({ favorites: ['iba-martini'], recent: [], notes: {} }).ok, true);
+  assert.equal(storage.undoImport().ok, true);
+  assert.deepEqual(storage.getPantry(), ['金酒', '伏特加', '朗姆酒']);
+  assert.deepEqual(storage.getRecipes(), []);
+  assert.equal(storage.getImportUndo(), null);
+  // The imported state is still one step away in the regular snapshot.
+  assert.equal(storage.recoverBackup().ok, true);
+  assert.deepEqual(storage.getPantry(), ['苏打水']);
+});
+
+test('chat history is bounded, validated and never part of a backup', () => {
+  const backend = new FakeStorage();
+  const storage = createStorage(backend);
+  const messages = Array.from({ length: 80 }, (_, index) => ({
+    role: index % 2 ? 'assistant' as const : 'user' as const,
+    content: `消息 ${index}`,
+    ...(index % 2 ? { recipeIds: ['iba-martini'] } : {}),
+  }));
+  storage.saveChat(messages);
+  const restored = storage.getChat();
+  assert.equal(restored.length, 60);
+  assert.equal(restored.at(-1)?.content, '消息 79');
+  assert.deepEqual(restored.at(-1)?.recipeIds, ['iba-martini']);
+  assert.equal(storage.exportBackup().includes('消息 79'), false);
+  backend.setItem(STORAGE_KEYS.chat, '{broken');
+  assert.deepEqual(storage.getChat(), []);
+  storage.saveChat([]);
+  assert.equal(backend.getItem(STORAGE_KEYS.chat), null);
+});

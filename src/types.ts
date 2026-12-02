@@ -42,3 +42,6 @@ export type ChatMessage = {
   role: 'user' | 'assistant';
   content: string;
 };
+
+/** A chat message as shown in the app, with recipe cards attached to replies. */
+export type ChatRecord = ChatMessage & { recipeIds?: string[] };

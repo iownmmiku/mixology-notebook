@@ -56,6 +56,8 @@ const aliasGroups: Record<string, string[]> = {
   '蛋清': ['巴氏杀菌蛋清', 'egg white', 'pasteurized egg white'],
   'Applejack苹果白兰地': ['applejack', 'applejack 苹果白兰地'],
   'Reposado龙舌兰': ['reposado tequila', '陈酿龙舌兰'],
+  '细砂糖': ['白砂糖', '砂糖'],
+  '浓缩咖啡': ['espresso', '意式浓缩'],
 };
 
 const keyFor = (value: string) => value.normalize('NFKC').trim().toLowerCase().replace(/[\s·._'’\-]+/g, '');
@@ -86,10 +88,29 @@ const parents: Record<string, string[]> = {
   '高酒度金酒': ['金酒'],
   '农业朗姆酒': ['朗姆酒'], '圭亚那朗姆酒': ['朗姆酒'],
   '高酒度牙买加朗姆酒': ['牙买加朗姆酒', '朗姆酒'],
+  // Whole fruit can be squeezed or peeled at home; juice cannot become wedges.
+  '青柠': ['青柠汁'], '柠檬': ['柠檬汁', '柠檬皮'], '橙子': ['橙汁'],
 };
 
 function satisfies(available: string, required: string): boolean {
   return available === required || (parents[available] ?? []).includes(required);
+}
+
+const searchKey = (value: string) => value.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+
+/** Every space- or comma-separated term must match a name, flavour, garnish or ingredient. */
+export function searchRecipes(recipes: Recipe[], query: string): Recipe[] {
+  const terms = query.split(/[\s,，、;；/]+/).map(term => term.trim()).filter(Boolean);
+  if (!terms.length) return recipes;
+  return recipes.filter(recipe => {
+    const text = searchKey([
+      recipe.name, recipe.englishName, recipe.base, recipe.description, recipe.garnish,
+      ...recipe.profile, ...recipe.ingredients.map(item => item.name),
+    ].join(' '));
+    const ingredients = recipe.ingredients.map(item => normalizeIngredient(item.name));
+    return terms.every(term => text.includes(searchKey(term))
+      || ingredients.some(name => name.includes(normalizeIngredient(term))));
+  });
 }
 
 function requiredIngredients(recipe: Recipe): string[] {
@@ -113,6 +134,36 @@ export function pantryMatches(recipes: Recipe[], pantry: string[]): { recipe: Re
     return { recipe, missing, matched: requiredIngredients(recipe).length - missing.length, order };
   }).sort((a, b) => a.missing.length - b.missing.length || b.matched - a.matched || a.order - b.order)
     .map(({ recipe, missing, matched }) => ({ recipe, missing, matched }));
+}
+
+/**
+ * For a general spirit such as "朗姆酒", the specific kinds that recipes ask for
+ * and how many more recipes each would make possible. Empty when nothing gains.
+ */
+export function refinementsFor(item: string, recipes: Recipe[], pantry: string[]): { name: string; unlocks: number }[] {
+  const generic = normalizeIngredient(item);
+  const children = Object.entries(parents).filter(([, list]) => list.includes(generic)).map(([child]) => child);
+  if (!children.length) return [];
+  const available = pantry.map(normalizeIngredient);
+  if (children.some(child => available.includes(child))) return [];
+  const uses = new Map<string, number>();
+  for (const recipe of recipes) {
+    for (const name of requiredIngredients(recipe)) {
+      const key = normalizeIngredient(name);
+      if (children.includes(key)) uses.set(key, (uses.get(key) ?? 0) + 1);
+    }
+  }
+  const ready = (list: string[]) => recipes.filter(recipe => missingFor(recipe, list).length === 0).length;
+  const current = ready(pantry);
+  const options = [...uses.keys()].map(name => ({
+    name,
+    uses: uses.get(name) ?? 0,
+    unlocks: ready([...pantry.filter(entry => normalizeIngredient(entry) !== generic), name]) - current,
+  })).filter(option => option.unlocks > 0 || option.uses >= 5)
+    .sort((a, b) => b.unlocks - a.unlocks || b.uses - a.uses);
+  return options.some(option => option.unlocks > 0)
+    ? options.slice(0, 5).map(({ name, unlocks }) => ({ name, unlocks }))
+    : [];
 }
 
 export function shoppingSuggestions(recipes: Recipe[], pantry: string[]): { ingredient: string; unlocks: number }[] {
@@ -139,13 +190,25 @@ function containsTerm(text: string, term: string): boolean {
     : normalizedText.includes(normalizedTerm);
 }
 
-type RequestConstraints = { alcoholFree: boolean; exclusions: string[]; positiveText: string; pantryOnly: boolean };
+type RequestConstraints = {
+  alcoholFree: boolean; exclusions: string[]; positiveText: string; pantryOnly: boolean;
+  lighter: boolean; stronger: boolean; lessSweet: boolean; lessSour: boolean;
+};
+
+// Degree words are preferences, not exclusions: "不要太烈" asks for a lighter drink.
+const lighterRequest = /不要太烈|别太烈|不太烈|不要那么烈|别那么烈|不要太冲|别太冲|不要太浓|别太浓|淡一点|淡一些|度数低|度数别太高|少点酒|微醺|低度|低酒精|轻盈|light(?![ -]?rum)|low[ -]alcohol/g;
+const lessSweetRequest = /不要太甜|别太甜|不太甜|不要那么甜|别那么甜|少甜|少糖|不甜|别甜|偏干|干一点|干型/g;
+const lessSourRequest = /不要太酸|别太酸|不太酸|不要那么酸|别那么酸|不酸|别酸/g;
 
 const fruitTerms = ['柠檬', '青柠', '菠萝', '橙', '西柚', '苹果', '草莓', '芒果', '百香果', '覆盆子', '香蕉', '黄瓜', '石榴', '葡萄', '蔓越莓', '蓝莓', '黑莓', '樱桃', '荔枝'];
 const foodTerms = [...fruitTerms, '咖啡', '杏仁', '豆蔻', '芫荽', '橙花', '玫瑰', '洛神', '月桂', '鼠尾草', '八角', '蜂蜜'];
 
 function constraintsFor(question: string, recipes: Recipe[]): RequestConstraints {
-  const text = question.normalize('NFKC').toLowerCase().replace(/(?:对)?([^,，。;；!?！？]+?)过敏/g, '排除$1');
+  const original = question.normalize('NFKC').toLowerCase().replace(/(?:对)?([^,，。;；!?！？]+?)过敏/g, '排除$1');
+  const lighter = new RegExp(lighterRequest.source).test(original);
+  const lessSweet = new RegExp(lessSweetRequest.source).test(original);
+  const lessSour = new RegExp(lessSourRequest.source).test(original);
+  const text = original.replace(lighterRequest, ' ').replace(lessSweetRequest, ' ').replace(lessSourRequest, ' ');
   const negative = /(?:不想要|不想喝|不能喝|不喜欢|不要|不加|不含|不放|不用|不喝|避开|排除|去掉|without\s+|avoid\s+|exclude\s+|allergic\s+to\s+|no\s+)([^,，。;；!?！？]+?)(?=$|[,，。;；!?！？]|但|不过|而是)/g;
   const exclusions = new Set<string>();
   const terms = [
@@ -172,6 +235,10 @@ function constraintsFor(question: string, recipes: Recipe[]): RequestConstraints
     alcoholFree,
     exclusions: [...exclusions],
     positiveText,
+    lighter,
+    stronger: !lighter && /高度|烈|够劲|强劲|strong|boozy/.test(positiveText),
+    lessSweet,
+    lessSour,
     pantryOnly: /(?:只用|只使用|仅用)(?:我(?:的)?|当前|现在)?(?:现有|已有|酒柜|手头)|只推荐能(?:做|调)|现在能(?:做|调)|用现有(?:材料|原料)|(?:现有|已有|手头)(?:材料|原料).*能(?:做|调)|酒柜(?:里|中)?.*(?:能|可以)(?:做|调)|only.*(?:pantry|available ingredients)/.test(text),
   };
 }
@@ -214,16 +281,31 @@ export function isAlcoholicIngredient(name: string): boolean {
   return /金酒|伏特加|威士忌|朗姆|白兰地|龙舌兰酒|麦斯卡|利口酒|味美思|葡萄酒|起泡酒|波特酒|雪莉酒|查特酒|苦酒|苦精|啤酒|酒精/.test(ingredient);
 }
 
+/** Garnish is free text such as "酒渍樱桃与橙皮"; split it into individual items. */
+function garnishItems(recipe: Recipe): string[] {
+  return recipe.garnish.replace(/[（(][^）)]*[）)]/g, ' ')
+    .split(/[、，,；;\/\s]+|与|和|或|及|可选/)
+    .map(item => item.trim()).filter(item => item && item !== '无');
+}
+
+function garnishExcluded(item: string, excluded: string): boolean {
+  if (excludedIngredient(item, excluded)) return true;
+  // "薄荷枝" should count for an exclusion of 薄荷叶, whose alias is 薄荷.
+  return [excluded, ...(aliasGroups[excluded] ?? [])]
+    .some(name => name.length >= 2 && !/[a-z]/i.test(name) && item.includes(name));
+}
+
 function matchesConstraints(recipe: Recipe, constraints: RequestConstraints, pantry: string[]): boolean {
   if (constraints.alcoholFree && (recipe.strength !== 0 || recipe.ingredients.some(item => isAlcoholicIngredient(item.name)))) return false;
-  if (constraints.exclusions.some(excluded => recipe.ingredients.some(item => excludedIngredient(item.name, excluded)))) return false;
+  if (constraints.exclusions.some(excluded => recipe.ingredients.some(item => excludedIngredient(item.name, excluded))
+    || garnishItems(recipe).some(item => garnishExcluded(item, excluded)))) return false;
   return !constraints.pantryOnly || missingFor(recipe, pantry).length === 0;
 }
 
 const tasteGroups: [RegExp, RegExp][] = [
   [/酸甜|sweet.*sour|sour.*sweet/, /酸甜|酸爽/],
   [/酸|sour|tart/, /酸|柠檬|青柠/],
-  [/甜|sweet/, /甜|蜂蜜|糖|巧克力/],
+  [/甜|sweet/, /(?<!苦)甜|蜂蜜|糖|巧克力/],
   [/清爽|清新|refreshing|fresh/, /清爽|清新|清冽|干爽|气泡/],
   [/苦|bitter/, /苦|草本/],
   [/气泡|汽泡|sparkling|fizz/, /气泡/],
@@ -235,7 +317,27 @@ const tasteGroups: [RegExp, RegExp][] = [
   [/草本|herbal/, /草本|草药|杜松|薄荷|罗勒/],
 ];
 
-function relevanceScore(recipe: Recipe, question: string, pantry: string[]): number {
+const occasions: { ask: RegExp; good: RegExp; bad?: RegExp; best?: RegExp; lighter?: boolean }[] = [
+  {
+    ask: /夏天|夏日|夏季|解暑|消暑|炎热|天热|好热|很热|太热|冰爽|summer/,
+    good: /清爽|清新|清冽|气泡|果香|热带|柑橘|薄荷|西瓜|黄瓜|莓/,
+    bad: /温暖|奶香|奶油|浓郁|醇厚|热水|热咖啡/, lighter: true,
+  },
+  {
+    ask: /冬天|冬日|冬季|天冷|好冷|很冷|太冷|暖身|暖和|驱寒|热饮|winter|warm/,
+    good: /温暖|醇厚|浓郁|香料|奶香|咖啡|热水|热咖啡|肉桂|丁香|蜂蜜/, bad: /冰爽|气泡/,
+    best: /热水|热咖啡|热茶|耐热|爱尔兰咖啡杯/,
+  },
+  { ask: /餐前|饭前|开胃|aperitif|aperitivo/, good: /苦|干爽|草本|开胃/ },
+  { ask: /餐后|饭后|甜点|消化|digestif|dessert|after dinner/, good: /(?<!苦)甜|奶|咖啡|巧克力|可可|醇厚|坚果|杏仁/, bad: /开胃|气泡/ },
+  { ask: /派对|聚会|朋友|party|brunch|早午餐/, good: /气泡|果香|清爽|热带|起泡/ },
+];
+
+// Words that name part of an ingredient: "蔓越莓" should find 蔓越莓汁.
+const ingredientWords = [...new Set([...foodTerms, '薄荷', '姜', '番茄', '茶', '可可', '巧克力', '椰', '接骨木', '西瓜', '奶', '辣', '盐'])];
+
+function questionScore(recipe: Recipe, constraints: RequestConstraints): number {
+  const question = constraints.positiveText;
   let score = 0;
   if (containsTerm(question, recipe.name) || containsTerm(question, recipe.englishName)) score += 100;
   if (containsTerm(question, recipe.base) && recipe.base !== '无酒精') score += 12;
@@ -246,24 +348,95 @@ function relevanceScore(recipe: Recipe, question: string, pantry: string[]): num
       && recipe.ingredients.some(item => satisfies(normalizeIngredient(item.name), canonical))) score += 10;
   }
   for (const ingredient of recipe.ingredients) if (containsTerm(question, ingredient.name)) score += 5;
-  if (/低度|低酒精|轻盈|light|low[ -]alcohol/.test(question)) score += (3 - recipe.strength) * 5;
-  if (/高度|烈|strong|boozy/.test(question)) score += recipe.strength * 5;
-  if (/简单|容易|新手|easy|simple/.test(question)) score += Math.max(0, 7 - requiredIngredients(recipe).length) * 3;
-  if (pantry.length > 0) {
-    const missing = missingFor(recipe, pantry).length;
-    const total = requiredIngredients(recipe).length;
-    score += missing === 0 ? 18 : (total - missing) / Math.max(1, total) * 8 - missing;
+  for (const word of ingredientWords) {
+    if (question.includes(word) && recipe.ingredients.some(item => !item.optional && item.name.includes(word))) score += 8;
   }
+  const everything = [profile, recipe.method, recipe.glass, ...recipe.ingredients.map(item => item.name)].join(' ');
+  for (const occasion of occasions) {
+    if (!occasion.ask.test(question)) continue;
+    if (occasion.good.test(everything)) score += 10;
+    if (occasion.bad?.test(everything)) score -= 8;
+    if (occasion.best?.test(everything)) score += 8;
+    if (occasion.lighter) score += (3 - recipe.strength) * 2;
+  }
+  // "不要太烈" still means a drink with some alcohol, so light drinks rank above mocktails.
+  if (constraints.lighter) score += [6, 15, 5, -10][recipe.strength];
+  if (constraints.stronger) score += recipe.strength * 5;
+  if (constraints.lessSweet) score += (/甜/.test(recipe.profile.join(' ')) ? -8 : 0) + (/干爽|干型|苦/.test(profile) ? 4 : 0);
+  if (constraints.lessSour && /酸/.test(recipe.profile.join(' '))) score -= 8;
+  if (/简单|容易|新手|easy|simple/.test(question)) score += Math.max(0, 7 - requiredIngredients(recipe).length) * 3;
   return score;
 }
 
-export function recommendRecipes(question: string, recipes: Recipe[], pantry: string[], limit = 4): Recipe[] {
-  if (!Number.isFinite(limit) || limit <= 0) return [];
+function pantryScore(recipe: Recipe, pantry: string[]): number {
+  if (!pantry.length) return 0;
+  const missing = missingFor(recipe, pantry).length;
+  const total = requiredIngredients(recipe).length;
+  return missing === 0 ? 18 : (total - missing) / Math.max(1, total) * 8 - missing;
+}
+
+/** A small stable hash so an unclear question still gets a varied but repeatable pick. */
+function spread(value: string): number {
+  let hash = 2166136261;
+  for (const char of value) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  return hash >>> 0;
+}
+
+/**
+ * Recommendations plus whether the question said anything the recommender could use.
+ * When it did not, the picks favour the pantry and otherwise vary by question.
+ */
+export function recommend(question: string, recipes: Recipe[], pantry: string[], limit = 4): { recipes: Recipe[]; understood: boolean } {
+  if (!Number.isFinite(limit) || limit <= 0) return { recipes: [], understood: true };
   const constraints = constraintsFor(question, recipes);
-  return recipes.filter(recipe => matchesConstraints(recipe, constraints, pantry))
-    .map((recipe, order) => ({ recipe, order, score: relevanceScore(recipe, constraints.positiveText, pantry) }))
-    .sort((a, b) => b.score - a.score || a.order - b.order)
-    .slice(0, Math.floor(limit)).map(item => item.recipe);
+  const scored = recipes.filter(recipe => matchesConstraints(recipe, constraints, pantry))
+    .map((recipe, order) => ({ recipe, order, asked: questionScore(recipe, constraints), owned: pantryScore(recipe, pantry) }));
+  const understood = constraints.alcoholFree || constraints.pantryOnly || constraints.exclusions.length > 0
+    || constraints.lighter || constraints.stronger || constraints.lessSweet || constraints.lessSour
+    || scored.some(item => item.asked !== 0);
+  const key = question.normalize('NFKC').trim();
+  const sorted = understood
+    ? scored.sort((a, b) => (b.asked + b.owned) - (a.asked + a.owned) || a.order - b.order)
+    : scored.sort((a, b) => b.owned - a.owned || spread(key + a.recipe.id) - spread(key + b.recipe.id));
+  return { recipes: sorted.slice(0, Math.floor(limit)).map(item => item.recipe), understood };
+}
+
+export function recommendRecipes(question: string, recipes: Recipe[], pantry: string[], limit = 4): Recipe[] {
+  return recommend(question, recipes, pantry, limit).recipes;
+}
+
+/**
+ * Recipe ids mentioned in a free-text answer, in the order they first appear.
+ * Two-character names ("古典", "宝石") are common words, so they only count when
+ * the recipe was in the context sent to the model or the name is quoted or bold.
+ */
+export function linkRecipes(text: string, recipes: Recipe[], preferred: string[] = [], limit = 4): string[] {
+  let masked = text.normalize('NFKC');
+  const found = new Map<string, number>();
+  const hide = (start: number, length: number) => {
+    masked = masked.slice(0, start) + '\u0000'.repeat(length) + masked.slice(start + length);
+  };
+  for (const recipe of [...recipes].sort((a, b) => b.name.length - a.name.length)) {
+    const name = recipe.name.trim().normalize('NFKC');
+    if (name.length < 2) continue;
+    for (let at = masked.indexOf(name); at !== -1; at = masked.indexOf(name, at + name.length)) {
+      if (/^(?:酒)?杯/.test(masked.slice(at + name.length))) continue; // "古典杯" is a glass.
+      const quoted = /[「『“"《【*]/.test(masked[at - 1] ?? '');
+      if (name.length < 3 && !quoted && !preferred.includes(recipe.id)) continue;
+      if (!found.has(recipe.id)) found.set(recipe.id, at);
+      hide(at, name.length);
+    }
+  }
+  for (const recipe of [...recipes].sort((a, b) => b.englishName.length - a.englishName.length)) {
+    const name = recipe.englishName.trim();
+    if (name.length < 4 || found.has(recipe.id)) continue;
+    const match = new RegExp(`(^|[^a-z])${escapeRegExp(name.normalize('NFKC'))}(?![a-z])`, 'i').exec(masked);
+    if (!match) continue;
+    const at = match.index + match[1].length;
+    found.set(recipe.id, at);
+    hide(at, name.length);
+  }
+  return [...found].sort((a, b) => a[1] - b[1]).slice(0, limit).map(([id]) => id);
 }
 
 /** Keep complete recipe records within a character budget, including actual steps. */

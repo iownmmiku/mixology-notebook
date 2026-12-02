@@ -1,4 +1,4 @@
-import type { ApiSettings, NotebookData, Recipe } from './types';
+import type { ApiSettings, ChatRecord, NotebookData, Recipe } from './types';
 
 export type SaveResult = { ok: boolean; error?: string };
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -11,7 +11,10 @@ export const STORAGE_KEYS = {
   api: 'mixology-api-settings-v1',
   notebook: 'mixology-notebook-v2',
   recovery: 'mixology-recovery-v2',
+  importRecovery: 'mixology-import-recovery-v2',
   apiRecovery: 'mixology-api-recovery-v2',
+  chat: 'mixology-chat-v1',
+  volumeUnit: 'mixology-volume-unit-v1',
 } as const;
 
 const PERSONAL_KEYS: string[] = [STORAGE_KEYS.recipes, STORAGE_KEYS.pantry, STORAGE_KEYS.notebook];
@@ -20,6 +23,8 @@ const LABELS: Record<string, string> = {
   [STORAGE_KEYS.api]: '接口设置', [STORAGE_KEYS.notebook]: '调酒记录',
 };
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_CHAT_MESSAGES = 60;
+const MAX_CHAT_CHARS = 8000;
 const emptyNotebook = (): NotebookData => ({ favorites: [], recent: [], notes: {} });
 const defaultApi = (): ApiSettings => ({
   endpoint: 'https://api.openai.com/v1/chat/completions', apiKey: '', model: 'gpt-4o-mini',
@@ -86,6 +91,11 @@ export function isNotebook(value: unknown): value is NotebookData {
       && record(note) && keys(note, ['rating', 'text']) && typeof note.rating === 'number'
       && Number.isInteger(note.rating) && note.rating >= 0 && note.rating <= 5 && str(note.text, 20000, true));
 }
+function isChatRecord(value: unknown): value is ChatRecord {
+  return record(value) && keys(value, ['role', 'content'], ['recipeIds'])
+    && (value.role === 'user' || value.role === 'assistant') && str(value.content, MAX_CHAT_CHARS * 2)
+    && (value.recipeIds === undefined || stringList(value.recipeIds, 10));
+}
 function decode<T>(raw: string, validate: Validator<T>): T {
   if (raw.length > MAX_FILE_SIZE) throw new Error('数据超过大小限制');
   const parsed: unknown = JSON.parse(raw);
@@ -147,13 +157,17 @@ export function createStorage(provided?: StorageLike) {
       return { ok: false, error: detail };
     }
   }
-  function applyRaw(raw: Record<string, string | null>): SaveResult {
+  function applyRaw(raw: Record<string, string | null>, keepImportSnapshot = false): SaveResult {
     const original: Record<string, string | null> = {};
     let startedWriting = false;
     try {
       for (const key of PERSONAL_KEYS) original[key] = backend().getItem(key);
       // Save all previous entries before touching any of the user's data.
-      backend().setItem(STORAGE_KEYS.recovery, JSON.stringify({ version: 2, savedAt: new Date().toISOString(), raw: original }));
+      const previous = JSON.stringify({ version: 2, savedAt: new Date().toISOString(), raw: original });
+      backend().setItem(STORAGE_KEYS.recovery, previous);
+      // Routine saves overwrite the regular snapshot after every change, so the
+      // state before an import is kept separately until the next import.
+      if (keepImportSnapshot) backend().setItem(STORAGE_KEYS.importRecovery, previous);
       startedWriting = true;
       for (const key of PERSONAL_KEYS) {
         if (raw[key] === null) backend().removeItem(key);
@@ -173,15 +187,15 @@ export function createStorage(provided?: StorageLike) {
       return { ok: false, error: `导入/恢复失败：${message(error)}。${rollbackFailed ? '部分回滚失败，旧数据快照已保留，请释放存储空间后再次恢复。' : '原有数据已恢复。'}` };
     }
   }
-  function recovery() {
-    const raw = backend().getItem(STORAGE_KEYS.recovery);
+  function recovery(key: string = STORAGE_KEYS.recovery) {
+    const raw = backend().getItem(key);
     if (!raw || raw.length > MAX_FILE_SIZE) return null;
     const parsed: unknown = JSON.parse(raw);
     if (!record(parsed) || !keys(parsed, ['version', 'savedAt', 'raw']) || parsed.version !== 2
       || !date(parsed.savedAt) || !record(parsed.raw) || !keys(parsed.raw, PERSONAL_KEYS)
       || !PERSONAL_KEYS.every((key) => parsed.raw && record(parsed.raw)
         && (parsed.raw[key] === null || typeof parsed.raw[key] === 'string'))) return null;
-    return parsed.raw as Record<string, string | null>;
+    return { savedAt: parsed.savedAt as string, raw: parsed.raw as Record<string, string | null> };
   }
 
   return {
@@ -220,14 +234,51 @@ export function createStorage(provided?: StorageLike) {
         [STORAGE_KEYS.recipes]: JSON.stringify({ version: 2, data: data.recipes }),
         [STORAGE_KEYS.pantry]: JSON.stringify({ version: 2, data: data.pantry }),
         [STORAGE_KEYS.notebook]: JSON.stringify({ version: 2, data: data.notebook }),
-      });
+      }, true);
     },
     getRecoveryAvailable(): boolean { try { return recovery() !== null; } catch { return false; } },
     recoverBackup(): SaveResult {
       try {
-        const raw = recovery();
-        return raw ? applyRaw(raw) : { ok: false, error: '没有可恢复的本机快照。' };
+        const snapshot = recovery();
+        return snapshot ? applyRaw(snapshot.raw) : { ok: false, error: '没有可恢复的本机快照。' };
       } catch (error) { return { ok: false, error: `读取恢复快照失败：${message(error)}` }; }
+    },
+    /** When the most recent import happened, or null when there is nothing to undo. */
+    getImportUndo(): string | null {
+      try { return recovery(STORAGE_KEYS.importRecovery)?.savedAt ?? null; } catch { return null; }
+    },
+    undoImport(): SaveResult {
+      try {
+        const snapshot = recovery(STORAGE_KEYS.importRecovery);
+        if (!snapshot) return { ok: false, error: '没有可撤销的导入。' };
+        // The regular snapshot keeps the imported state, so this step can be reversed too.
+        const result = applyRaw(snapshot.raw);
+        if (result.ok) backend().removeItem(STORAGE_KEYS.importRecovery);
+        return result;
+      } catch (error) { return { ok: false, error: `读取导入前快照失败：${message(error)}` }; }
+    },
+    getChat(): ChatRecord[] {
+      try {
+        const raw = backend().getItem(STORAGE_KEYS.chat);
+        if (!raw || raw.length > MAX_FILE_SIZE) return [];
+        const parsed: unknown = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed.filter(isChatRecord).slice(-MAX_CHAT_MESSAGES) : [];
+      } catch { return []; }
+    },
+    /** Conversation history is a convenience: failures are ignored and it is not part of backups. */
+    saveChat(messages: ChatRecord[]): void {
+      try {
+        if (!messages.length) { backend().removeItem(STORAGE_KEYS.chat); return; }
+        const kept = messages.filter(isChatRecord).slice(-MAX_CHAT_MESSAGES)
+          .map((item) => ({ ...item, content: item.content.slice(0, MAX_CHAT_CHARS) }));
+        backend().setItem(STORAGE_KEYS.chat, JSON.stringify(kept));
+      } catch { /* Keep chatting even when storage is full. */ }
+    },
+    getVolumeUnit(): 'ml' | 'oz' {
+      try { return backend().getItem(STORAGE_KEYS.volumeUnit) === 'oz' ? 'oz' : 'ml'; } catch { return 'ml'; }
+    },
+    saveVolumeUnit(unit: 'ml' | 'oz'): void {
+      try { backend().setItem(STORAGE_KEYS.volumeUnit, unit); } catch { /* A display preference only. */ }
     },
   };
 }
