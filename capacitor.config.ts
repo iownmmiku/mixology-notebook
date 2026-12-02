@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: '调酒手册',
   webDir: 'dist',
   android: {
-    backgroundColor: '#10110f',
+    backgroundColor: '#efe5cf',
   },
 };
 

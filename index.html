@@ -3,12 +3,56 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#183e35" />
+    <meta name="theme-color" content="#efe5cf" />
     <meta name="description" content="离线鸡尾酒配方、原料匹配与 AI 调酒师" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <title>调酒手册</title>
   </head>
   <body>
+    <!-- Print effects shared by the whole app: letterpress ink, rubber stamp, solid spot colour, halftone screens. -->
+    <svg class="print-defs" width="0" height="0" aria-hidden="true" focusable="false">
+      <defs>
+        <filter id="press" x="-3%" y="-10%" width="106%" height="120%">
+          <feTurbulence type="fractalNoise" baseFrequency="1.2" numOctaves="2" seed="3" result="n" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="1.4" xChannelSelector="R" yChannelSelector="G" result="d" />
+          <feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="1" seed="9" result="v" />
+          <feColorMatrix in="v" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -3.6 0 0 0 3.05" result="voids" />
+          <feComposite in="d" in2="voids" operator="in" />
+        </filter>
+        <filter id="stamp" x="-10%" y="-10%" width="120%" height="120%">
+          <feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="3" seed="21" result="n" />
+          <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -3.2 0 0 0 2.75" result="m" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="1.8" xChannelSelector="R" yChannelSelector="G" result="d" />
+          <feComposite in="d" in2="m" operator="in" />
+        </filter>
+        <filter id="solid" x="-2%" y="-10%" width="104%" height="120%">
+          <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="5" result="n" />
+          <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -2.2 0 0 0 2.05" result="m" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="1.6" xChannelSelector="R" yChannelSelector="G" result="d" />
+          <feComposite in="d" in2="m" operator="in" />
+        </filter>
+        <pattern id="dots-red" width="4.2" height="4.2" patternUnits="userSpaceOnUse" patternTransform="rotate(15)">
+          <circle cx="2.1" cy="2.1" r="1.45" fill="#c63d28" />
+        </pattern>
+        <pattern id="dots-red-fine" width="4.2" height="4.2" patternUnits="userSpaceOnUse" patternTransform="rotate(15)">
+          <circle cx="2.1" cy="2.1" r=".85" fill="#c63d28" />
+        </pattern>
+        <pattern id="dots-ink" width="3.6" height="3.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <circle cx="1.8" cy="1.8" r=".9" fill="#221d17" />
+        </pattern>
+        <pattern id="dots-white" width="4.2" height="4.2" patternUnits="userSpaceOnUse" patternTransform="rotate(15)">
+          <circle cx="2.1" cy="2.1" r="1.5" fill="#fff" />
+        </pattern>
+        <mask id="halftone" maskContentUnits="userSpaceOnUse">
+          <rect x="-20" y="-20" width="220" height="240" fill="url(#dots-white)" />
+        </mask>
+        <symbol id="reg" viewBox="0 0 20 20">
+          <circle cx="10" cy="10" r="6" fill="none" stroke="#221d17" stroke-width="1" />
+          <circle cx="10" cy="10" r="2.6" fill="#221d17" />
+          <path d="M10 0v20M0 10h20" stroke="#221d17" stroke-width="1" />
+        </symbol>
+      </defs>
+    </svg>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -12,10 +12,9 @@ import {
 import {
   ArrowDownToLine,
   ArrowLeft,
-  ArrowRight,
+  ArrowUp,
   ArrowUpFromLine,
   BookOpen,
-  Bot,
   Check,
   CheckCheck,
   ChevronDown,
@@ -39,11 +38,10 @@ import {
   Send,
   Settings2,
   ShoppingBag,
-  Sparkles,
+  Shuffle,
   Star,
   Timer,
   Trash2,
-  UserRound,
   X,
 } from "lucide-react";
 import { builtInRecipes, commonPantry, pantryGroups } from "./data/recipes";
@@ -67,7 +65,6 @@ import { Markdown } from "./Markdown";
 import type { ApiSettings, ChatRecord, Ingredient, Recipe } from "./types";
 
 type Tab = "recipes" | "pantry" | "chat" | "profile";
-type Filter = "全部" | "经典" | "现代" | "无酒精" | "特调" | "收藏";
 type Note = { rating: number; text: string };
 type Notebook = {
   favorites: string[];
@@ -98,24 +95,52 @@ const formatDate = (value: string) =>
 const tabs: {
   id: Tab;
   label: string;
+  /** Printed on the bottom tab bar; always contained in `label`. */
+  short: string;
+  en: string;
   subtitle: string;
-  icon: typeof BookOpen;
 }[] = [
-  { id: "recipes", label: "配方库", subtitle: "发现下一杯", icon: BookOpen },
-  {
-    id: "pantry",
-    label: "我的酒柜",
-    subtitle: "用手边的原料",
-    icon: PackageCheck,
-  },
-  { id: "chat", label: "调酒师", subtitle: "聊聊你的口味", icon: Bot },
-  {
-    id: "profile",
-    label: "我的手册",
-    subtitle: "记录每一次尝试",
-    icon: UserRound,
-  },
+  { id: "recipes", label: "酒单", short: "酒单", en: "the menu", subtitle: "发现下一杯" },
+  { id: "pantry", label: "我的酒柜", short: "酒柜", en: "cabinet", subtitle: "用手边的原料" },
+  { id: "chat", label: "调酒师", short: "调酒师", en: "barkeep", subtitle: "聊聊你的口味" },
+  { id: "profile", label: "我的手册", short: "手册", en: "notebook", subtitle: "记录每一次尝试" },
 ];
+const cnDigits = "〇一二三四五六七八九";
+/** 271 → 二百七十一, used for printed dates and counts. */
+const chineseNumber = (n: number): string => {
+  if (n < 10) return cnDigits[n];
+  if (n < 20) return `十${n % 10 ? cnDigits[n % 10] : ""}`;
+  if (n < 100)
+    return `${cnDigits[Math.floor(n / 10)]}十${n % 10 ? cnDigits[n % 10] : ""}`;
+  if (n < 1000) {
+    const rest = n % 100;
+    const tail =
+      rest === 0
+        ? ""
+        : rest < 10
+          ? `零${cnDigits[rest]}`
+          : rest < 20
+            ? `一${chineseNumber(rest)}`
+            : chineseNumber(rest);
+    return `${cnDigits[Math.floor(n / 100)]}百${tail}`;
+  }
+  return String(n);
+};
+const formalNumerals = "壹贰叁肆伍陆柒捌玖拾";
+const romanNumeral = (n: number) => {
+  const table: [number, string][] = [
+    [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"],
+  ];
+  let out = "";
+  for (const [value, letter] of table)
+    while (n >= value) {
+      out += letter;
+      n -= value;
+    }
+  return out;
+};
+const printedDate = (date = new Date()) =>
+  `${chineseNumber(date.getMonth() + 1)}月${chineseNumber(date.getDate())}日 · 星期${"日一二三四五六"[date.getDay()]}`;
 function App() {
   const [tab, setTab] = useState<Tab>("recipes");
   useAndroidBack(tab, () => setTab("recipes"));
@@ -254,17 +279,13 @@ function App() {
             setTab("recipes");
           }}
         >
-          <span className="brand-icon">
-            <FlaskConical size={23} />
-          </span>
-          <span>
-            <strong>调酒手册</strong>
-            <small>MIXOLOGY NOTEBOOK</small>
-          </span>
+          <small className="brand-kicker">the mixology notebook</small>
+          <strong className="misprint" data-text="调酒手册">调酒手册</strong>
+          <small className="brand-sub">私人酒吧 · 自用本</small>
         </a>
-        <p className="sidebar-label">你的私人酒吧</p>
+        <p className="sidebar-label">contents · 目录</p>
         <nav aria-label="主导航" className="desktop-nav">
-          {tabs.map(({ id, label, subtitle, icon: Icon }) => (
+          {tabs.map(({ id, label, en, subtitle }, index) => (
             <button
               key={id}
               className={tab === id ? "active" : ""}
@@ -272,23 +293,25 @@ function App() {
               aria-label={label}
               onClick={() => setTab(id)}
             >
-              <Icon size={21} />
+              <i className="nav-no">{romanNumeral(index + 1)}.</i>
               <span>
                 <b>{label}</b>
                 <small>{subtitle}</small>
               </span>
-              {tab === id && <span className="nav-dot" />}
+              <em>{en}</em>
             </button>
           ))}
         </nav>
         <div className="sidebar-foot">
-          <span className="small-label">一杯好酒，从好奇开始</span>
+          <svg className="reg-mark" aria-hidden="true">
+            <use href="#reg" />
+          </svg>
           <p>
-            慢慢探索，认真记录。
+            慢慢探索，认真记录，
             <br />
             找到属于你的那一杯。
           </p>
-          <span className="sidebar-edition">PERSONAL EDITION · 02</span>
+          <span className="sidebar-edition">private edition</span>
         </div>
       </aside>
       <main
@@ -313,10 +336,12 @@ function App() {
           <RecipeLibrary
             recipes={recipes}
             favorites={notebook.favorites}
+            recent={notebook.recent}
             pantry={pantry}
             onSelect={setSelected}
             onCreate={() => setEditing("new")}
             onFavorite={toggleFavorite}
+            onOpenPantry={() => setTab("pantry")}
           />
         </div>
         <div hidden={tab !== "pantry"}>
@@ -352,15 +377,16 @@ function App() {
         </div>
       </main>
       <nav className="bottom-nav" aria-label="移动端主导航">
-        {tabs.map(({ id, label, icon: Icon }) => (
+        {tabs.map(({ id, label, short, en }) => (
           <button
             key={id}
             className={tab === id ? "active" : ""}
             aria-current={tab === id ? "page" : undefined}
+            aria-label={label}
             onClick={() => setTab(id)}
           >
-            <Icon size={21} />
-            <span>{label}</span>
+            <span>{short}</span>
+            <small>{en}</small>
           </button>
         ))}
       </nav>
@@ -442,9 +468,8 @@ function PageHeader({
     <header className="page-header">
       <div>
         <span className="eyebrow">{eyebrow}</span>
-        <h1>
+        <h1 className="misprint" data-text={title}>
           {title}
-          <span className="title-dot">.</span>
         </h1>
         <p>{description}</p>
       </div>
@@ -471,213 +496,740 @@ function SectionHeading({
     </div>
   );
 }
+type Era = "全部" | "经典" | "现代" | "无酒精" | "特调";
+type Scope = "all" | "ready" | "favorites";
+type SortKey = "默认" | "能调优先" | "名称" | "由淡到烈";
+const eras: Era[] = ["全部", "经典", "现代", "无酒精", "特调"];
+/** Main spirits first; everything else follows by recipe count. */
+const primaryBases = ["金酒", "威士忌", "朗姆酒", "龙舌兰", "伏特加", "白兰地", "无酒精"];
+/** The masthead follows the clock: a day menu until five, then tonight's. */
+const menuTitle = () => {
+  const hour = new Date().getHours();
+  return hour >= 5 && hour < 17 ? "今日酒单" : "今晚酒单";
+};
 function RecipeLibrary({
   recipes,
   favorites,
+  recent,
   pantry,
   onSelect,
   onCreate,
   onFavorite,
+  onOpenPantry,
 }: {
   recipes: Recipe[];
   favorites: string[];
+  recent: { recipeId: string; date: string }[];
   pantry: string[];
   onSelect: (r: Recipe) => void;
   onCreate: () => void;
   onFavorite: (id: string) => void;
+  onOpenPantry: () => void;
 }) {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("全部");
-  const [base, setBase] = useState("全部基酒");
-  const [visible, setVisible] = useState(24);
-  const bases = [...new Set(recipes.map((recipe) => recipe.base))].sort(
-    (a, b) => a.localeCompare(b, "zh-CN"),
-  );
-  const filtered = useMemo(
+  const [era, setEra] = useState<Era>("全部");
+  const [base, setBase] = useState<string | null>(null);
+  const [flavor, setFlavor] = useState<string | null>(null);
+  const [scope, setScope] = useState<Scope>("all");
+  const [sort, setSort] = useState<SortKey>("默认");
+  const [visible, setVisible] = useState(30);
+  const [allBases, setAllBases] = useState(false);
+  const [shuffle, setShuffle] = useState(0);
+  const [showTop, setShowTop] = useState(false);
+  const sectionRef = useRef<HTMLElement>(null);
+  const scrollToTop = (behavior: ScrollBehavior = "auto") =>
+    sectionRef.current?.closest("main")?.scrollTo({ top: 0, behavior });
+
+  /** Missing ingredients per recipe, only when the pantry has something in it. */
+  const missing = useMemo(
     () =>
-      searchRecipes(recipes, query).filter(
-        (recipe) =>
-          (filter === "全部" ||
-            (filter === "收藏"
-              ? favorites.includes(recipe.id)
-              : filter === "无酒精"
-                ? recipe.strength === 0
-                : recipe.era === filter)) &&
-          (base === "全部基酒" || recipe.base === base),
-      ),
-    [recipes, query, filter, base, favorites],
-  );
-  const readyCount = useMemo(
-    () =>
-      pantryMatches(recipes, pantry).filter((item) => !item.missing.length)
-        .length,
+      pantry.length
+        ? new Map(recipes.map((recipe) => [recipe.id, missingFor(recipe, pantry)]))
+        : null,
     [recipes, pantry],
   );
+  const missingCount = (id: string) => missing?.get(id)?.length;
+  const readyCount = missing
+    ? [...missing.values()].filter((list) => !list.length).length
+    : 0;
+  const nearCount = missing
+    ? [...missing.values()].filter((list) => list.length === 1).length
+    : 0;
+  const activeScope = scope === "ready" && !missing ? "all" : scope;
+  const activeSort = sort === "能调优先" && !missing ? "默认" : sort;
+  const browsing = !query.trim() && !base && !flavor && activeScope === "all";
+
+  const bases = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const recipe of recipes)
+      counts.set(recipe.base, (counts.get(recipe.base) ?? 0) + 1);
+    const rank = (name: string) => {
+      const index = primaryBases.indexOf(name);
+      return index < 0 ? primaryBases.length : index;
+    };
+    return [...counts]
+      .filter(([name]) => name)
+      .sort(
+        ([a, countA], [b, countB]) =>
+          rank(a) - rank(b) || countB - countA || a.localeCompare(b, "zh-CN"),
+      )
+      .map(([name, count]) => ({ name, count }));
+  }, [recipes]);
+  const flavors = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const recipe of recipes)
+      for (const tag of recipe.profile) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    return [...counts]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 12)
+      .map(([name]) => name);
+  }, [recipes]);
+
+  const filtered = useMemo(() => {
+    const list = searchRecipes(recipes, query).filter(
+      (recipe) =>
+        (era === "全部" ||
+          (era === "无酒精" ? recipe.strength === 0 : recipe.era === era)) &&
+        (!base || recipe.base === base) &&
+        (!flavor || recipe.profile.includes(flavor)) &&
+        (activeScope === "all" ||
+          (activeScope === "favorites"
+            ? favorites.includes(recipe.id)
+            : missing?.get(recipe.id)?.length === 0)),
+    );
+    if (activeSort === "名称")
+      return [...list].sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
+    if (activeSort === "由淡到烈")
+      return [...list].sort((a, b) => a.strength - b.strength);
+    if (activeSort === "能调优先" && missing)
+      return [...list].sort(
+        (a, b) => missing.get(a.id)!.length - missing.get(b.id)!.length,
+      );
+    return list;
+  }, [recipes, query, era, base, flavor, activeScope, activeSort, favorites, missing]);
+
+  const byId = useMemo(
+    () => new Map(recipes.map((recipe) => [recipe.id, recipe])),
+    [recipes],
+  );
+  /** Catalogue numbers follow the default order, like entries in a printed menu. */
+  const numbers = useMemo(
+    () => new Map(recipes.map((recipe, index) => [recipe.id, index + 1])),
+    [recipes],
+  );
+  const pantryShelf = missing
+    ? recipes
+        .filter((recipe) => missing.get(recipe.id)!.length <= 1)
+        .sort((a, b) => missing.get(a.id)!.length - missing.get(b.id)!.length)
+        .slice(0, 12)
+    : [];
+  const recentShelf = useMemo(() => {
+    const seen = new Set<string>();
+    return recent
+      .filter((item) => {
+        if (!byId.has(item.recipeId) || seen.has(item.recipeId)) return false;
+        seen.add(item.recipeId);
+        return true;
+      })
+      .slice(0, 12);
+  }, [recent, byId]);
+  const favoriteShelf = [...favorites]
+    .reverse()
+    .map((id) => byId.get(id))
+    .filter((recipe): recipe is Recipe => Boolean(recipe))
+    .slice(0, 12);
+
   const dayHash =
     Array.from(dateKey()).reduce(
       (sum, letter) => sum * 31 + letter.charCodeAt(0),
       0,
     ) >>> 0;
-  const stableRecipes = [...recipes].sort((a, b) => a.id.localeCompare(b.id));
-  const featured = stableRecipes[dayHash % stableRecipes.length];
-  useEffect(() => setVisible(24), [query, filter, base]);
+  const stableRecipes = useMemo(
+    () => [...recipes].sort((a, b) => a.id.localeCompare(b.id)),
+    [recipes],
+  );
+  const featured =
+    stableRecipes[(dayHash + shuffle * 7919) % Math.max(stableRecipes.length, 1)];
+
+  const clearAll = () => {
+    setQuery("");
+    setBase(null);
+    setFlavor(null);
+    setScope("all");
+    setEra("全部");
+  };
+  useEffect(() => setVisible(30), [query, era, base, flavor, scope, sort]);
+  useEffect(() => {
+    scrollToTop();
+  }, [browsing]);
+  useEffect(() => {
+    const main = sectionRef.current?.closest("main");
+    if (!main) return;
+    const onScroll = () => setShowTop(main.scrollTop > 900);
+    main.addEventListener("scroll", onScroll, { passive: true });
+    return () => main.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const resultTitle =
+    activeScope === "ready"
+      ? "现在就能调"
+      : activeScope === "favorites"
+        ? "我的收藏"
+        : base || flavor
+          ? [base, flavor].filter(Boolean).join(" · ")
+          : "搜索结果";
+  const shownBases = allBases ? bases : bases.slice(0, 8);
+
   return (
-    <section className="screen library-screen">
-      <PageHeader
-        eyebrow="THE COCKTAIL COLLECTION"
-        title="发现你的下一杯"
-        description="经典的比例，新的灵感。让每一杯都值得记录。"
-        action={
-          <button
-            className="button outline new-recipe"
-            aria-label="新建配方"
-            onClick={onCreate}
-          >
-            <Plus size={18} />
-            <span>新建配方</span>
-          </button>
-        }
-      />
-      {featured && !query && filter === "全部" && base === "全部基酒" && (
-        <div className="hero-grid">
-          <button className="feature" onClick={() => onSelect(featured)}>
-            <div className="feature-copy">
-              <span className="feature-label">
-                <Sparkles size={15} />
-                每日一杯 <i /> {formatDate(`${dateKey()}T12:00:00`)}
-              </span>
-              <h2>{featured.name}</h2>
-              <p className="english-name">{featured.englishName}</p>
-              <p className="feature-description">{featured.description}</p>
-              <div className="profile-row">
-                {featured.profile.slice(0, 3).map((item) => (
-                  <span key={item}>{item}</span>
-                ))}
-              </div>
-              <span className="feature-link">
-                探索这杯酒 <ArrowRight size={17} />
-              </span>
-            </div>
-            <div className="feature-art">
-              <span className="art-circle" />
-              <CocktailVisual recipe={featured} large />
-              <span className="art-caption">THE ART OF MIXING</span>
-            </div>
-          </button>
-          <div className="library-note">
-            <span className="small-label">FROM YOUR BAR</span>
-            <PackageCheck size={25} />
-            <strong>
-              {readyCount}
-              <span>杯</span>
-            </strong>
-            <h3>原料已经就绪</h3>
-            <p>
-              {pantry.length
-                ? `你已记录 ${pantry.length} 种原料。下一杯灵感，就在手边。`
-                : "把家里的酒和辅料放进酒柜，发现现在就能调的配方。"}
-            </p>
-            <span className="note-rule" />
-            <small>{recipes.length} 杯配方 · 每一次都可复现</small>
-          </div>
-        </div>
-      )}
-      <div className="library-toolbar">
-        <div className="search-box">
-          <Search size={19} />
+    <section className="screen library-screen" ref={sectionRef}>
+      <div className="print-marks" aria-hidden="true">
+        <svg className="reg-mark">
+          <use href="#reg" />
+        </svg>
+        <span>no. {recipes.length} · private list</span>
+        <svg className="reg-mark">
+          <use href="#reg" />
+        </svg>
+      </div>
+      <header className="masthead">
+        <span className="masthead-kicker">the mixology notebook</span>
+        <h1 className="misprint" data-text={menuTitle()}>
+          {menuTitle()}
+        </h1>
+        <span className="masthead-date">
+          {printedDate()} · 共{chineseNumber(recipes.length)}款
+        </span>
+      </header>
+      <div className="double-rule" aria-hidden="true" />
+      <div className="search-line">
+        <b aria-hidden="true">寻</b>
+        <span className="search-field">
           <input
             aria-label="搜索配方"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="搜索酒名、原料或风味…"
+            placeholder="酒名、原料，或一种风味"
           />
-          {query && (
+          {query ? (
             <button aria-label="清空搜索" onClick={() => setQuery("")}>
-              <X size={17} />
+              <X size={16} />
+            </button>
+          ) : (
+            <i aria-hidden="true">search</i>
+          )}
+        </span>
+        <button
+          className="print-button new-recipe"
+          aria-label="新建配方"
+          onClick={onCreate}
+        >
+          <Plus size={15} />
+          <span>新建</span>
+        </button>
+      </div>
+
+      {browsing ? (
+        <div className="home-grid">
+          {featured && (
+            <div className="ticket">
+              <button
+                className="daily-open"
+                aria-label={`${shuffle ? "再来一杯" : "今日一杯"}：${featured.name}`}
+                onClick={() => onSelect(featured)}
+              >
+                <span className="ticket-stub">
+                  {shuffle ? "再来一杯" : "今日特选"}
+                  <em>no.{numbers.get(featured.id)}</em>
+                </span>
+                <span className="ticket-body">
+                  <span className="ticket-label">
+                    {shuffle ? "another pour" : "today's pour"}
+                  </span>
+                  <strong>{featured.name}</strong>
+                  <span className="english-name">{featured.englishName}</span>
+                  <span className="ticket-recipe">
+                    {featured.ingredients
+                      .slice(0, 3)
+                      .map((item) => item.name)
+                      .join(" · ")}
+                    {featured.ingredients.length > 3 ? " 等" : ""}
+                    <br />
+                    {featured.method} · {featured.glass.split("或")[0]}
+                  </span>
+                </span>
+                <span className="ticket-art">
+                  <CocktailVisual recipe={featured} />
+                </span>
+              </button>
+              <Postmark />
+              <button
+                className="daily-shuffle"
+                aria-label="换一杯"
+                onClick={() => setShuffle((value) => value + 1)}
+              >
+                <Shuffle size={13} />
+                换一杯
+              </button>
+            </div>
+          )}
+
+          <section className="home-section" aria-label="用你的酒柜">
+            <div className="orn">
+              <h2>柜中可调</h2>
+            </div>
+            {!pantry.length ? (
+              <>
+                <p className="orn-sub">from your cabinet</p>
+                <button className="pantry-cta" onClick={onOpenPantry}>
+                  <b>酒柜还是空的</b>
+                  <small>把家里的酒和辅料记下来，马上知道现在能调哪几杯。</small>
+                  <span className="pantry-cta-go">去酒柜 →</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="orn-sub">
+                  {pantry.length} 种原料 · 现在能调 {readyCount} 杯
+                  {nearCount > 0 && `，补一样再多 ${nearCount} 杯`}
+                </p>
+                {pantryShelf.length ? (
+                  pantryShelf.slice(0, 6).map((recipe, index) => {
+                    const lacking = missing!.get(recipe.id)!;
+                    return (
+                      <MenuEntry
+                        key={recipe.id}
+                        recipe={recipe}
+                        no={formalNumerals[index]}
+                        stamp={lacking.length ? undefined : "可调"}
+                        note={lacking.length ? `缺${lacking[0]}` : undefined}
+                        tilt={index}
+                        onClick={() => onSelect(recipe)}
+                      />
+                    );
+                  })
+                ) : (
+                  <button className="pantry-cta" onClick={onOpenPantry}>
+                    <b>还差几样原料</b>
+                    <small>去酒柜看看，补哪一样能解锁最多配方。</small>
+                    <span className="pantry-cta-go">去酒柜 →</span>
+                  </button>
+                )}
+                <div className="section-links">
+                  {readyCount > 0 && (
+                    <button className="text-button" onClick={() => setScope("ready")}>
+                      全部 {readyCount} 杯 →
+                    </button>
+                  )}
+                  <button className="text-button" onClick={onOpenPantry}>
+                    去酒柜 →
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+
+          {recentShelf.length > 0 && (
+            <section className="home-section" aria-label="最近调过">
+              <div className="orn">
+                <h2>最近调过</h2>
+              </div>
+              <p className="orn-sub">lately poured</p>
+              {recentShelf.slice(0, 5).map((item, index) => {
+                const recipe = byId.get(item.recipeId)!;
+                const date = new Date(item.date);
+                return (
+                  <MenuEntry
+                    key={recipe.id}
+                    recipe={recipe}
+                    no={formalNumerals[index]}
+                    right={
+                      <span className="entry-date">
+                        {date.getMonth() + 1}·{String(date.getDate()).padStart(2, "0")}
+                      </span>
+                    }
+                    onClick={() => onSelect(recipe)}
+                  />
+                );
+              })}
+            </section>
+          )}
+
+          {favoriteShelf.length > 0 && (
+            <section className="home-section" aria-label="我的收藏">
+              <div className="orn">
+                <h2>我的收藏</h2>
+              </div>
+              <p className="orn-sub">kept · {favorites.length} 杯</p>
+              {favoriteShelf.slice(0, 5).map((recipe, index) => (
+                <MenuEntry
+                  key={recipe.id}
+                  recipe={recipe}
+                  no={formalNumerals[index]}
+                  onClick={() => onSelect(recipe)}
+                />
+              ))}
+              <div className="section-links">
+                <button className="text-button" onClick={() => setScope("favorites")}>
+                  全部 →
+                </button>
+              </div>
+            </section>
+          )}
+
+          <section className="home-section" aria-label="按基酒">
+            <div className="orn">
+              <h2>基酒索引</h2>
+            </div>
+            <p className="orn-sub">index of spirits</p>
+            <div className="base-index">
+              {shownBases.map(({ name, count }) => (
+                <button
+                  key={name}
+                  aria-label={`${name}，${count} 杯`}
+                  onClick={() => setBase(name)}
+                >
+                  <span>{name}</span>
+                  <span className="leader" />
+                  <em>{count}</em>
+                </button>
+              ))}
+            </div>
+            {bases.length > 8 && (
+              <button
+                className="text-button index-more"
+                aria-expanded={allBases}
+                onClick={() => setAllBases((value) => !value)}
+              >
+                {allBases ? "收起 ↑" : `其余 ${bases.length - 8} 类 ↓`}
+              </button>
+            )}
+          </section>
+
+          <section className="home-section" aria-label="按口味">
+            <div className="orn">
+              <h2>按口味</h2>
+            </div>
+            <p className="orn-sub">by the palate</p>
+            <div className="flavor-line">
+              <div>
+                {flavors.map((item) => (
+                  <button key={item} onClick={() => setFlavor(item)}>
+                    {item}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+        </div>
+      ) : (
+        <div className="result-bar">
+          <button className="result-back" onClick={clearAll}>
+            <ArrowLeft size={15} /> 返回
+          </button>
+          {base && (
+            <button className="active-chip" aria-label={`去掉基酒：${base}`} onClick={() => setBase(null)}>
+              {base} <X size={12} />
+            </button>
+          )}
+          {flavor && (
+            <button className="active-chip" aria-label={`去掉口味：${flavor}`} onClick={() => setFlavor(null)}>
+              {flavor} <X size={12} />
+            </button>
+          )}
+          {activeScope !== "all" && (
+            <button
+              className="active-chip"
+              aria-label={`去掉${activeScope === "ready" ? "现在能调" : "我的收藏"}`}
+              onClick={() => setScope("all")}
+            >
+              {activeScope === "ready" ? "现在能调" : "我的收藏"} <X size={12} />
             </button>
           )}
         </div>
-        <label className="base-select">
-          <GlassWater size={17} />
-          <select
-            aria-label="按基酒筛选"
-            value={base}
-            onChange={(event) => setBase(event.target.value)}
-          >
-            <option>全部基酒</option>
-            {bases.map((item) => (
-              <option key={item}>{item}</option>
-            ))}
-          </select>
-          <ChevronDown size={15} />
-        </label>
-      </div>
-      <div className="filter-row" aria-label="配方分类">
-        {(["全部", "经典", "现代", "无酒精", "特调", "收藏"] as Filter[]).map(
-          (item) => (
+      )}
+
+      <section className="home-section catalog" aria-label="配方列表">
+        <SectionHeading
+          title={browsing ? "全部配方" : resultTitle}
+          count={`${filtered.length} 杯`}
+        >
+          <label className="sort-select">
+            <small>sort</small>
+            <select
+              aria-label="排序方式"
+              value={activeSort}
+              onChange={(event) => setSort(event.target.value as SortKey)}
+            >
+              <option>默认</option>
+              {missing && <option>能调优先</option>}
+              <option>名称</option>
+              <option>由淡到烈</option>
+            </select>
+            <ChevronDown size={13} />
+          </label>
+        </SectionHeading>
+        <div className="filter-row era-row" role="group" aria-label="配方分类">
+          {eras.map((item) => (
             <button
               key={item}
-              aria-pressed={filter === item}
-              className={filter === item ? "active" : ""}
-              onClick={() => setFilter(item)}
+              aria-pressed={era === item}
+              className={era === item ? "active" : ""}
+              onClick={() => setEra(item)}
             >
-              {item === "收藏" && <Heart size={14} />}
               {item}
             </button>
-          ),
-        )}
-      </div>
-      <SectionHeading
-        title={
-          query
-            ? "搜索结果"
-            : filter === "全部"
-              ? "配方收藏集"
-              : filter === "收藏"
-                ? "我的收藏"
-                : `${filter}配方`
-        }
-        count={`${filtered.length} 杯`}
-      >
-        <span className="section-caption">调一杯，记一页。</span>
-      </SectionHeading>
-      <div className="recipe-grid">
-        {filtered.slice(0, visible).map((recipe) => (
-          <RecipeCard
-            key={recipe.id}
-            recipe={recipe}
-            favorite={favorites.includes(recipe.id)}
-            onFavorite={() => onFavorite(recipe.id)}
-            onClick={() => onSelect(recipe)}
+          ))}
+        </div>
+        <div className="catalog-list">
+          {filtered.slice(0, visible).map((recipe) => (
+            <RecipeListItem
+              key={recipe.id}
+              recipe={recipe}
+              no={numbers.get(recipe.id)}
+              missing={missingCount(recipe.id)}
+              favorite={favorites.includes(recipe.id)}
+              onFavorite={() => onFavorite(recipe.id)}
+              onClick={() => onSelect(recipe)}
+            />
+          ))}
+        </div>
+        {!filtered.length && (
+          <Empty
+            icon={activeScope === "ready" ? PackageCheck : Search}
+            title={activeScope === "ready" ? "这里还没有能调的" : "还没有找到这杯酒"}
+            text={
+              activeScope === "favorites"
+                ? "打开喜欢的配方，点一下爱心，把它留在这里。"
+                : activeScope === "ready"
+                  ? "换个条件，或者去酒柜看看还差哪样。"
+                  : "试试其他原料或风味，也可以清除筛选。"
+            }
+            action={
+              <div className="empty-actions">
+                {activeScope === "ready" && (
+                  <button className="button outline" onClick={onOpenPantry}>
+                    去酒柜看看
+                  </button>
+                )}
+                <button className="button outline" onClick={clearAll}>
+                  清除筛选
+                </button>
+              </div>
+            }
           />
-        ))}
-      </div>
-      {!filtered.length && (
-        <Empty
-          icon={Search}
-          title="还没有找到这杯酒"
-          text={
-            filter === "收藏"
-              ? "打开喜欢的配方，点一下爱心，把它留在这里。"
-              : "试试其他原料或风味，也可以清除筛选。"
-          }
-        />
-      )}
-      {visible < filtered.length && (
+        )}
+        {visible < filtered.length && (
+          <button
+            className="button outline load-more"
+            onClick={() => setVisible((value) => value + 30)}
+          >
+            继续翻页 <ChevronDown size={15} />
+            <span>还有 {filtered.length - visible} 杯</span>
+          </button>
+        )}
+      </section>
+      {showTop && (
         <button
-          className="button outline load-more"
-          onClick={() => setVisible((value) => value + 24)}
+          className="back-to-top"
+          aria-label="回到顶部"
+          onClick={() => scrollToTop("smooth")}
         >
-          继续探索 <ChevronDown size={16} />
-          <span>{filtered.length - visible} 杯待发现</span>
+          <ArrowUp size={18} />
         </button>
       )}
-      <footer className="page-footer">
-        <FlaskConical size={15} /> 以好奇为起点，以一杯为单位。
-      </footer>
+      <PageFooter />
     </section>
   );
 }
+/** Colour bars and the slug line printed at the foot of each page. */
+function PageFooter() {
+  return (
+    <footer className="page-footer">
+      <span className="proof-strip" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <i />
+        <i />
+        <i />
+      </span>
+      <span>以好奇为起点，以一杯为单位。</span>
+      <small>k + pms 179</small>
+    </footer>
+  );
+}
+/** Round red cancellation stamp with today's date, pressed over the ticket. */
+function Postmark() {
+  const now = new Date();
+  return (
+    <svg className="postmark" viewBox="0 0 100 100" aria-hidden="true">
+      <defs>
+        <path id="postmark-ring" d="M50 50m-36 0a36 36 0 1 1 72 0a36 36 0 1 1-72 0" />
+      </defs>
+      <circle cx="50" cy="50" r="46" fill="none" stroke="#c63d28" strokeWidth="2.4" />
+      <circle cx="50" cy="50" r="27" fill="none" stroke="#c63d28" strokeWidth="1.4" />
+      <text className="postmark-ring" fill="#c63d28">
+        <textPath href="#postmark-ring">· mixology notebook · today's pour </textPath>
+      </text>
+      <text x="50" y="47" textAnchor="middle" className="postmark-zh" fill="#c63d28">
+        今日
+      </text>
+      <text x="50" y="61" textAnchor="middle" className="postmark-date" fill="#c63d28">
+        {now.getMonth() + 1}·{String(now.getDate()).padStart(2, "0")}
+      </text>
+    </svg>
+  );
+}
+/** One line of the printed menu: number, name, dot leader, and a stamp or pencil note. */
+function MenuEntry({
+  recipe,
+  no,
+  right,
+  stamp,
+  note,
+  tilt = 0,
+  onClick,
+}: {
+  recipe: Recipe;
+  no: string;
+  right?: ReactNode;
+  stamp?: string;
+  note?: string;
+  tilt?: number;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      className="menu-entry"
+      aria-label={`查看${recipe.name}配方`}
+      onClick={onClick}
+    >
+      <span className="entry-no">{no}</span>
+      <span className="entry-name">{recipe.name}</span>
+      <span className="entry-en">{recipe.englishName}</span>
+      <span className="leader" />
+      {right || <span className="entry-base">{recipe.base || "原创"}</span>}
+      {stamp && <span className={`stamp ${tilt % 2 ? "tilt" : ""}`}>{stamp}</span>}
+      {note && <span className="pencil-note">{note}</span>}
+    </button>
+  );
+}
+type GlassShape = "tall" | "rocks" | "martini" | "flute" | "wine" | "coupe";
+/** Picks the drawing from the first glass named ("高球杯或大葡萄酒杯" → tall). */
+const glassShape = (glass: string): GlassShape => {
+  const primary = glass.split("或")[0];
+  if (/高球|柯林|飓风|铜杯|骡子|耐热|朱莉普|爱尔兰咖啡|tiki|迈泰/i.test(primary))
+    return "tall";
+  if (/古典|老式|平底/.test(primary)) return "rocks";
+  if (/马天尼|鸡尾酒杯/.test(primary)) return "martini";
+  if (/香槟/.test(primary)) return "flute";
+  if (/葡萄酒|白兰地/.test(primary)) return "wine";
+  return "coupe";
+};
+const SPOT = "#c63d28";
+const PAPER = "#efe5cf";
+/** A citrus peel twist: a red band with a hairline left unprinted. */
+const twist = (d: string) => (
+  <g className="garnish">
+    <path d={d} stroke={SPOT} strokeWidth="5.5" fill="none" strokeLinecap="round" />
+    <path d={d} stroke={PAPER} strokeWidth="1.3" fill="none" strokeLinecap="round" />
+  </g>
+);
+/** A citrus wheel: halftone flesh, solid rind, hairline segments. */
+const wheel = (cx: number, cy: number, r: number) => (
+  <g className="garnish">
+    <circle cx={cx} cy={cy} r={r} fill="url(#dots-red)" stroke={SPOT} strokeWidth="2.4" />
+    <circle cx={cx} cy={cy} r={r * 0.72} fill="none" stroke={SPOT} strokeWidth="1" />
+    <path
+      d={`M${cx} ${cy - r * 0.72}v${r * 1.44}M${cx - r * 0.72} ${cy}h${r * 1.44}`}
+      stroke={SPOT}
+      strokeWidth="1"
+    />
+  </g>
+);
+const glassArt: Record<
+  GlassShape,
+  {
+    glass: string;
+    rim: [number, number, number, number];
+    drink: string;
+    surface: [number, number, number, number];
+    stem?: [number, number];
+    detail?: ReactNode;
+    garnish: ReactNode;
+  }
+> = {
+  rocks: {
+    glass: "M34 80h92l-7 79q-38 9-78 0Z",
+    rim: [80, 80, 46, 6.5],
+    drink: "M37 103h86l-5 52q-38 8-76 0Z",
+    surface: [80, 103, 43, 5],
+    detail: (
+      <>
+        <rect x="58" y="98" width="32" height="30" rx="3" transform="rotate(-10 75 112)" />
+        <path d="M43 148q37 8 74 0" strokeWidth="1.2" />
+      </>
+    ),
+    garnish: twist("M104 78q16-16 28-5"),
+  },
+  martini: {
+    glass: "M20 38h120L80 102Z",
+    rim: [80, 38, 60, 7],
+    drink: "M31 47h98L80 94Z",
+    surface: [80, 47, 49, 5],
+    stem: [102, 31],
+    garnish: twist("M108 25q12 2 17 17"),
+  },
+  flute: {
+    glass: "M60 20h40q3 72-20 92q-23-20-20-92Z",
+    rim: [80, 20, 20, 4],
+    drink: "M62.5 42h35q0 54-17.5 64q-17.5-10-17.5-64Z",
+    surface: [80, 42, 17.5, 3],
+    stem: [112, 26],
+    detail: (
+      <>
+        <circle cx="77" cy="92" r="1.8" strokeWidth="1.2" />
+        <circle cx="84" cy="78" r="1.5" strokeWidth="1.2" />
+        <circle cx="78" cy="63" r="1.3" strokeWidth="1.2" />
+      </>
+    ),
+    garnish: null,
+  },
+  wine: {
+    glass: "M44 28h72q6 52-36 72q-42-20-36-72Z",
+    rim: [80, 28, 36, 5.5],
+    drink: "M45.5 56h69q-4 30-34.5 41q-30.5-11-34.5-41Z",
+    surface: [80, 56, 34.5, 4.5],
+    stem: [100, 29],
+    garnish: wheel(112, 34, 13),
+  },
+  tall: {
+    glass: "M43 32h74l-7 128q-30 10-60 0Z",
+    rim: [80, 33, 37, 6],
+    drink: "M49 60h62l-6 92q-25 8-50 0Z",
+    surface: [80, 60, 31, 4],
+    detail: (
+      <>
+        <rect x="58" y="76" width="22" height="23" rx="3" transform="rotate(14 70 86)" />
+        <rect x="82" y="108" width="18" height="19" rx="3" transform="rotate(-15 90 118)" />
+        <path d="M95 22l-6 106" strokeWidth="2.6" />
+      </>
+    ),
+    garnish: wheel(47, 53, 16),
+  },
+  coupe: {
+    glass: "M22 39h116q-6 48-58 58Q28 87 22 39Z",
+    rim: [80, 39, 58, 7],
+    drink: "M28 51h104q-11 31-52 39-39-8-52-39Z",
+    surface: [80, 50, 52, 6],
+    stem: [97, 31],
+    garnish: twist("M103 27q12 2 17 17"),
+  },
+};
+/**
+ * The glass as a two-colour print: black line art on top, the drink laid down
+ * as an offset tint plus a halftone screen in the drink's own colour.
+ */
 function CocktailVisual({
   recipe,
   large = false,
@@ -685,208 +1237,106 @@ function CocktailVisual({
   recipe: Recipe;
   large?: boolean;
 }) {
-  const tall = /高球|柯林|飓风|铜杯|耐热|朱莉普/.test(recipe.glass);
+  const shape = glassShape(recipe.glass);
+  const art = glassArt[shape];
+  const [rx, ry, rw, rh] = art.rim;
+  const [sx, sy, sw, sh] = art.surface;
   return (
     <svg
       className={`cocktail-visual ${large ? "large" : ""}`}
       viewBox="0 0 160 190"
       aria-hidden="true"
+      data-glass={shape}
       style={{ "--drink": recipe.color } as CSSProperties}
     >
-      <ellipse
-        cx="80"
-        cy="173"
-        rx="49"
-        ry="7"
-        fill="currentColor"
-        opacity=".06"
-      />
-      {tall ? (
+      {large && (
         <>
-          <path
-            d="M43 32h74l-7 128q-30 10-60 0Z"
-            fill="currentColor"
-            opacity=".08"
-          />
-          <path
-            d="M49 60h62l-6 92q-25 8-50 0Z"
-            fill={recipe.color}
-            opacity=".85"
-          />
-          <path
-            d="M43 32h74l-7 128q-30 10-60 0Z"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            opacity=".5"
-          />
-          <ellipse
-            cx="80"
-            cy="33"
-            rx="37"
-            ry="6"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            opacity=".5"
-          />
-          <rect
-            x="58"
-            y="75"
-            width="23"
-            height="24"
-            rx="5"
-            fill="#fff"
-            opacity=".28"
-            transform="rotate(14 70 86)"
-          />
-          <rect
-            x="82"
-            y="108"
-            width="18"
-            height="19"
-            rx="4"
-            fill="#fff"
-            opacity=".2"
-            transform="rotate(-15 90 118)"
-          />
-          <path
-            d="M95 29l-6 99"
-            stroke="currentColor"
-            strokeWidth="2"
-            opacity=".4"
-          />
-          <circle cx="47" cy="53" r="18" fill="#ddba56" />
-          <circle
-            cx="47"
-            cy="53"
-            r="13"
-            fill="none"
-            stroke="#f3dfa0"
-            strokeWidth="2"
-          />
-          <path d="M47 41v24M35 53h24" stroke="#f3dfa0" strokeWidth="1" />
-        </>
-      ) : (
-        <>
-          <path
-            d="M22 39h116q-6 48-58 58Q28 87 22 39Z"
-            fill="currentColor"
-            opacity=".07"
-          />
-          <path
-            d="M28 51h104q-11 31-52 39-39-8-52-39Z"
-            fill={recipe.color}
-            opacity=".94"
-          />
-          <ellipse cx="80" cy="50" rx="52" ry="6" fill={recipe.color} />
-          <path
-            d="M22 39h116q-6 48-58 58Q28 87 22 39Z"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            opacity=".5"
-          />
-          <ellipse
-            cx="80"
-            cy="39"
-            rx="58"
-            ry="7"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            opacity=".5"
-          />
-          <path
-            d="M80 97v60"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            opacity=".65"
-          />
-          <ellipse
-            cx="80"
-            cy="159"
-            rx="31"
-            ry="5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            opacity=".5"
-          />
-          <path
-            d="M35 47q7 28 29 34"
-            stroke="#fff"
-            strokeWidth="2"
-            fill="none"
-            opacity=".4"
-          />
-          <path
-            d="M103 27q12 2 17 17"
-            stroke="#d4b45c"
-            strokeWidth="6"
-            fill="none"
-            strokeLinecap="round"
-          />
-          <path
-            d="M103 27q12 2 17 17"
-            stroke="#f0d584"
-            strokeWidth="2"
-            fill="none"
-            strokeLinecap="round"
-          />
+          <circle cx="92" cy="86" r="66" fill="url(#dots-red-fine)" opacity=".75" />
+          <path d="M18 176h124M32 182h96" stroke="currentColor" strokeWidth="1" />
         </>
       )}
+      <g className="drink" transform="translate(2.6 1.8)">
+        <path d={art.drink} fill={recipe.color} opacity=".62" />
+        <ellipse cx={sx} cy={sy} rx={sw} ry={sh} fill={recipe.color} opacity=".62" />
+        <path d={art.drink} fill={recipe.color} mask="url(#halftone)" />
+      </g>
+      <g
+        className={`glass-line ${large ? "press" : ""}`}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+      >
+        <path d={art.glass} />
+        <ellipse cx={rx} cy={ry} rx={rw} ry={rh} strokeWidth="1.8" />
+        {art.stem && (
+          <>
+            <path d={`M80 ${art.stem[0]}V157`} strokeWidth="2.6" />
+            <ellipse cx="80" cy="159" rx={art.stem[1]} ry="5" strokeWidth="1.8" />
+          </>
+        )}
+        {art.detail}
+      </g>
+      {art.garnish}
     </svg>
   );
 }
-function RecipeCard({
+function RecipeListItem({
   recipe,
+  no,
+  missing,
   favorite,
   onFavorite,
   onClick,
 }: {
   recipe: Recipe;
+  /** Catalogue number printed beside the entry. */
+  no?: number;
+  /** Missing ingredients for the current pantry; undefined hides the badge. */
+  missing?: number;
   favorite: boolean;
   onFavorite: () => void;
   onClick: () => void;
 }) {
   return (
-    <article className="recipe-card">
+    <article className="recipe-item">
       <button
-        className="card-open"
+        className="recipe-item-open"
         onClick={onClick}
         aria-label={`查看${recipe.name}配方`}
       >
-        <div
-          className="card-visual"
-          style={{ "--drink": recipe.color } as CSSProperties}
-        >
-          <span className="card-category">
-            {recipe.isCustom ? "我的版本" : recipe.era}
-          </span>
+        <span className="item-no">{no}</span>
+        <span className="item-visual">
           <CocktailVisual recipe={recipe} />
-          <span className="card-visual-line" />
-        </div>
-        <div className="card-copy">
-          <h3>{recipe.name}</h3>
-          <p className="english-name">
-            {recipe.englishName || "MY ORIGINAL RECIPE"}
-          </p>
-          <div className="card-meta">
-            <span>{recipe.base || "原创"}</span>
-            <span className="strength">
-              <i className={recipe.strength > 0 ? "on" : ""} />
-              <i className={recipe.strength > 1 ? "on" : ""} />
-              <i className={recipe.strength > 2 ? "on" : ""} />
-              {strengthLabel(recipe.strength)}
+        </span>
+        <span className="item-copy">
+          <span className="item-title">
+            <strong>{recipe.name}</strong>
+            {recipe.isCustom && <em>我的版本</em>}
+            <span className="leader" />
+            <span className="item-meta">
+              <span>{recipe.base || "原创"}</span>
+              <span className="strength" title={strengthLabel(recipe.strength)}>
+                <i className={recipe.strength > 0 ? "on" : ""} />
+                <i className={recipe.strength > 1 ? "on" : ""} />
+                <i className={recipe.strength > 2 ? "on" : ""} />
+              </span>
             </span>
-          </div>
-          <div className="card-tags">
-            {recipe.profile.slice(0, 3).map((item) => (
-              <span key={item}>{item}</span>
-            ))}
-          </div>
-        </div>
+          </span>
+          <span className="item-sub">
+            <span className="english-name">
+              {recipe.englishName || "my original recipe"}
+            </span>
+            <span className="item-tags">
+              {[...recipe.profile.slice(0, 3), strengthLabel(recipe.strength)].join(" · ")}
+            </span>
+          </span>
+        </span>
+        {missing !== undefined && missing <= 2 && (
+          <span className={`pantry-badge ${missing ? "" : "ready"}`}>
+            {missing ? `差${missing}样` : "可调"}
+          </span>
+        )}
       </button>
       <button
         className={`favorite-button ${favorite ? "active" : ""}`}
@@ -894,7 +1344,7 @@ function RecipeCard({
         aria-pressed={favorite}
         onClick={onFavorite}
       >
-        <Heart size={17} fill={favorite ? "currentColor" : "none"} />
+        <Heart size={16} fill={favorite ? "currentColor" : "none"} />
       </button>
     </article>
   );
@@ -1028,8 +1478,7 @@ function Pantry({
         description="记下家里的酒与辅料，看看下一杯能做什么。"
         action={
           <span className="header-count">
-            <PackageCheck size={19} />
-            {pantry.length} 种原料
+            <b>{pantry.length}</b> 种原料
           </span>
         }
       />
@@ -1137,7 +1586,6 @@ function Pantry({
                       aria-pressed={selected}
                       onClick={() => toggle(name)}
                     >
-                      {selected ? <Check size={13} /> : <Plus size={13} />}
                       {name}
                     </button>
                   );
@@ -1202,12 +1650,7 @@ function Pantry({
                 key={recipe.id}
                 recipe={recipe}
                 onClick={() => onSelect(recipe)}
-                aside={
-                  <span className="ready">
-                    <Check size={14} />
-                    齐了
-                  </span>
-                }
+                aside={<span className="ready">可调</span>}
               />
             ))}
             {!exact.length && (
@@ -1455,8 +1898,8 @@ function Bartender({
       <div className="chat-body" ref={bodyRef}>
         {!messages.length && (
           <div className="chat-welcome">
-            <span className="bot-mark">
-              <Bot size={31} />
+            <span className="bot-mark" aria-hidden="true">
+              调<small>barkeep</small>
             </span>
             <span className="small-label">YOUR PERSONAL BARTENDER</span>
             <h2>从一点好奇开始。</h2>
@@ -1467,11 +1910,11 @@ function Bartender({
                 "推荐一杯无酒精酸甜饮品",
                 "来一杯清爽的金酒鸡尾酒",
                 "不要金酒，推荐浓烈的经典",
-              ].map((text) => (
+              ].map((text, index) => (
                 <button key={text} onClick={() => send(text)}>
-                  <Sparkles size={16} />
+                  <i>{romanNumeral(index + 1)}.</i>
                   {text}
-                  <ArrowUpFromLine size={15} />
+                  <span aria-hidden="true">→</span>
                 </button>
               ))}
             </div>
@@ -1480,8 +1923,8 @@ function Bartender({
         {messages.map((message, index) => (
           <div key={index} className={`message ${message.role}`}>
             {message.role === "assistant" && (
-              <span className="avatar">
-                <Bot size={17} />
+              <span className="avatar" aria-hidden="true">
+                调
               </span>
             )}
             <div className="message-content">
@@ -1510,7 +1953,7 @@ function Bartender({
                             >
                               {missing.length
                                 ? `缺 ${missing.join("、")}`
-                                : "酒柜已备齐"}
+                                : "可调"}
                             </span>
                           ) : (
                             <ChevronRight size={16} />
@@ -1526,8 +1969,8 @@ function Bartender({
         ))}
         {loading && (
           <div className="message assistant">
-            <span className="avatar">
-              <Bot size={17} />
+            <span className="avatar" aria-hidden="true">
+              调
             </span>
             <div className="message-text thinking">
               <LoaderCircle className="spin" size={17} />
@@ -1728,8 +2171,12 @@ function Profile({
         }
       />
       <div className="profile-summary">
-        <div className="profile-monogram">
-          <FlaskConical size={33} />
+        {/* a square seal, read right column first: 调酒 / 手册 */}
+        <div className="profile-monogram" aria-hidden="true">
+          <span>手</span>
+          <span>调</span>
+          <span>册</span>
+          <span>酒</span>
         </div>
         <div className="profile-intro">
           <span className="small-label">A NOTEBOOK OF YOUR OWN</span>
@@ -1759,13 +2206,6 @@ function Profile({
             aria-pressed={view === item}
             onClick={() => setView(item)}
           >
-            {item === "收藏" ? (
-              <Heart size={15} />
-            ) : item === "最近调制" ? (
-              <Clock3 size={15} />
-            ) : (
-              <BookOpen size={15} />
-            )}
             {item}
           </button>
         ))}
@@ -1901,10 +2341,7 @@ function Profile({
           />
         </div>
       </div>
-      <footer className="page-footer">
-        <FlaskConical size={15} />
-        MIXOLOGY NOTEBOOK · 你的私人调酒手册
-      </footer>
+      <PageFooter />
     </section>
   );
 }
@@ -2074,9 +2511,13 @@ function RecipeDetail({
     >
       <div className="detail-hero">
         <div className="sheet-actions">
-          <button onClick={close} aria-label="返回配方库">
-            <ArrowLeft size={20} />
+          <button className="sheet-back" onClick={close} aria-label="返回配方库">
+            <ArrowLeft size={17} />
+            <span>返回</span>
           </button>
+          <span className="card-slug" aria-hidden="true">
+            recipe card
+          </span>
           <div>
             <button
               onClick={onFavorite}
@@ -2095,14 +2536,16 @@ function RecipeDetail({
             </button>
           </div>
         </div>
+        <span className="detail-cat">
+          — {recipe.era} · {recipe.base || "原创"} —
+        </span>
+        <CocktailVisual recipe={recipe} large />
         <div className="detail-title">
-          <span className="small-label">
-            {recipe.era} / {recipe.base}
-          </span>
-          <h1>{recipe.name}</h1>
+          <h1 className="misprint" data-text={recipe.name}>
+            {recipe.name}
+          </h1>
           <p className="english-name">{recipe.englishName}</p>
         </div>
-        <CocktailVisual recipe={recipe} large />
       </div>
       <div className="detail-content">
         <div className="profile-row dark">
@@ -2114,15 +2557,21 @@ function RecipeDetail({
         <p className="description">{recipe.description}</p>
         <div className="facts">
           <div>
-            <small>杯型</small>
+            <small>
+              <i>glass</i>杯型
+            </small>
             <strong>{recipe.glass || "按喜好选择"}</strong>
           </div>
           <div>
-            <small>调制技法</small>
+            <small>
+              <i>method</i>技法
+            </small>
             <strong>{recipe.method}</strong>
           </div>
           <div>
-            <small>装饰</small>
+            <small>
+              <i>garnish</i>装饰
+            </small>
             <strong>{recipe.garnish || "无需装饰"}</strong>
           </div>
         </div>
@@ -2282,14 +2731,14 @@ function RecipeDetail({
                     {completed.includes(index) ? (
                       <Check size={15} />
                     ) : (
-                      index + 1
+                      `${romanNumeral(index + 1)}.`
                     )}
                   </span>
                   <p>{step}</p>
                 </button>
               ) : (
                 <>
-                  <span>{index + 1}</span>
+                  <span>{romanNumeral(index + 1)}.</span>
                   <p>{step}</p>
                 </>
               )}
@@ -3066,10 +3515,12 @@ function Empty({
   icon: Icon,
   title,
   text,
+  action,
 }: {
   icon: typeof Search;
   title: string;
   text: string;
+  action?: ReactNode;
 }) {
   return (
     <div className="empty">
@@ -3078,6 +3529,7 @@ function Empty({
       </span>
       <h3>{title}</h3>
       <p>{text}</p>
+      {action}
     </div>
   );
 }
