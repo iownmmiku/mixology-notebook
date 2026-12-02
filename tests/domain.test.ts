@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Recipe } from '../src/types';
 import { builtInRecipes } from '../src/data/recipes';
-import { isAlcoholicIngredient, missingFor, normalizeIngredient, pantryMatches, recommendRecipes, selectRecipeContext, shoppingSuggestions } from '../src/domain';
+import { isAlcoholicIngredient, linkRecipes, missingFor, normalizeIngredient, pantryMatches, recommend, recommendRecipes, refinementsFor, searchRecipes, selectRecipeContext, shoppingSuggestions } from '../src/domain';
 
 const recipe = (id: string): Recipe => {
   const found = builtInRecipes.find(item => item.id === id);
@@ -162,4 +162,75 @@ test('AI context stays within budget with complete quantities and steps, and res
   }
   assert.equal(selectRecipeContext('推荐', builtInRecipes, [], 0), '');
   assert.ok(selectRecipeContext('推荐', builtInRecipes, [], 100).length <= 100);
+});
+
+test('exclusions also cover the garnish, including mint sprigs and citrus peel', () => {
+  const americano = recipe('iba-americano');
+  assert.match(americano.garnish, /橙/);
+  assert.deepEqual(recommendRecipes('我对柑橘过敏', [americano], []), []);
+  const withMint: Recipe = { ...fixture('mint-garnish', ['金酒', '苏打水']), garnish: '薄荷枝与青柠角' };
+  assert.deepEqual(recommendRecipes('不要薄荷', [withMint], []), []);
+  const plain: Recipe = { ...fixture('no-garnish', ['金酒', '苏打水']), garnish: '无' };
+  assert.equal(recommendRecipes('我对柑橘过敏', [plain], []).length, 1);
+  for (const item of recommendRecipes('我对柑橘过敏', builtInRecipes, [], 50)) {
+    assert.doesNotMatch(item.garnish, /橙|柠檬|青柠|西柚|柚/, item.name);
+  }
+});
+
+test('search requires every space-separated term and understands ingredient aliases', () => {
+  const results = searchRecipes(builtInRecipes, '金酒 柠檬');
+  assert.ok(results.length > 5);
+  assert.equal(results.every(item => /金酒|琴酒/.test(JSON.stringify(item)) && JSON.stringify(item).includes('柠檬')), true);
+  assert.ok(results.length < searchRecipes(builtInRecipes, '金酒').length);
+  assert.ok(searchRecipes(builtInRecipes, 'gin').length >= results.length);
+  assert.deepEqual(searchRecipes(builtInRecipes, 'dry martini').map(item => item.name), ['干马天尼']);
+  assert.equal(searchRecipes(builtInRecipes, '  ').length, builtInRecipes.length);
+});
+
+test('seasons, degree words and partial ingredient names steer offline picks', () => {
+  const summer = recommend('有什么适合夏天的', builtInRecipes, [], 4);
+  assert.equal(summer.understood, true);
+  assert.equal(summer.recipes.some(item => /奶|温暖|醇厚/.test(item.profile.join(''))), false);
+  const winter = recommend('冬天喝点暖的', builtInRecipes, [], 4).recipes.map(item => item.id);
+  assert.ok(winter.includes('iba-irish-coffee') || winter.some(id => /toddy/.test(id)), winter.join());
+  const lighter = recommendRecipes('想喝点甜的但不要太烈', builtInRecipes, [], 4);
+  assert.equal(lighter.every(item => item.strength === 1), true, lighter.map(item => item.name).join());
+  assert.equal(recommendRecipes('用伏特加和蔓越莓', builtInRecipes, [], 1)[0].ingredients.some(item => item.name.includes('蔓越莓')), true);
+});
+
+test('an unclear question is flagged and still gets recipes that favour the pantry', () => {
+  const vague = recommend('你好', builtInRecipes, [], 4);
+  assert.equal(vague.understood, false);
+  assert.equal(vague.recipes.length, 4);
+  assert.notDeepEqual(vague.recipes.map(item => item.id), builtInRecipes.slice(0, 4).map(item => item.id));
+  const pantry = ['苏格兰威士忌', '苏打水'];
+  assert.equal(missingFor(recommend('随便', builtInRecipes, pantry, 1).recipes[0], pantry).length, 0);
+});
+
+test('a general spirit suggests the specific kinds that unlock more recipes', () => {
+  const pantry = ['朗姆酒', '青柠汁', '糖浆', '苏打水', '薄荷叶', '可乐'];
+  const options = refinementsFor('朗姆酒', builtInRecipes, pantry);
+  assert.equal(options[0].name, '白朗姆酒');
+  assert.ok(options[0].unlocks > 0);
+  assert.deepEqual(refinementsFor('朗姆酒', builtInRecipes, [...pantry, '白朗姆酒']), []);
+  assert.deepEqual(refinementsFor('苏打水', builtInRecipes, pantry), []);
+  assert.deepEqual(refinementsFor('朗姆酒', builtInRecipes, ['朗姆酒']), []);
+});
+
+test('whole limes and lemons satisfy their juice, not the other way round', () => {
+  const lime = fixture('lime-juice', ['青柠汁']);
+  const wedges = fixture('lime-wedges', ['青柠']);
+  assert.deepEqual(missingFor(lime, ['青柠']), []);
+  assert.deepEqual(missingFor(wedges, ['青柠汁']), ['青柠']);
+  assert.deepEqual(missingFor(fixture('lemon', ['柠檬汁']), ['柠檬']), []);
+});
+
+test('recipe names in a reply are linked, skipping glasses and bare common words', () => {
+  const byName = (name: string) => builtInRecipes.find(item => item.name === name)!.id;
+  const reply = '推荐**内格罗尼**（Negroni），用古典杯盛装；清爽一点可以做莫吉托，也可以来一杯 Daiquiri。宝石般的颜色很漂亮。';
+  assert.deepEqual(linkRecipes(reply, builtInRecipes), [byName('内格罗尼'), byName('莫吉托'), byName('黛绮莉')]);
+  assert.deepEqual(linkRecipes('这杯像宝石一样', builtInRecipes), []);
+  assert.deepEqual(linkRecipes('试试「宝石」', builtInRecipes), [byName('宝石')]);
+  assert.deepEqual(linkRecipes('试试宝石', builtInRecipes, [byName('宝石')]), [byName('宝石')]);
+  assert.equal(linkRecipes(reply, builtInRecipes, [], 2).length, 2);
 });

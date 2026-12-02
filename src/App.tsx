@@ -46,21 +46,25 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { builtInRecipes, commonPantry } from "./data/recipes";
+import { builtInRecipes, commonPantry, pantryGroups } from "./data/recipes";
 import { postChatCompletion, testConnection, type TestResult } from "./api";
 import {
   isAlcoholicIngredient,
+  linkRecipes,
   missingFor,
   normalizeIngredient,
   pantryMatches,
-  recommendRecipes,
+  recommend,
+  refinementsFor,
+  searchRecipes,
   selectRecipeContext,
   shoppingSuggestions,
 } from "./domain";
 import { storage } from "./storage";
 import { exportBackupFile } from "./backupExport";
 import { useAndroidBack } from "./useAndroidBack";
-import type { ApiSettings, ChatMessage, Ingredient, Recipe } from "./types";
+import { Markdown } from "./Markdown";
+import type { ApiSettings, ChatRecord, Ingredient, Recipe } from "./types";
 
 type Tab = "recipes" | "pantry" | "chat" | "profile";
 type Filter = "全部" | "经典" | "现代" | "无酒精" | "特调" | "收藏";
@@ -70,12 +74,21 @@ type Notebook = {
   recent: { recipeId: string; date: string }[];
   notes: Record<string, Note>;
 };
+type ToastAction = { label: string; run: () => void };
+type Notify = (message: string, action?: ToastAction) => void;
 const tidy = (value: string) => value.trim().toLowerCase().replace(/\s+/g, "");
 const strengthLabel = (value: Recipe["strength"]) =>
   ["无酒精", "轻盈", "适中", "浓烈"][value];
 const dateKey = () => {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+};
+/** 1 oz ≈ 30 ml, as in the recipe sources; jigger-friendly quarter ounces. */
+const formatOunces = (ml: number) => {
+  const ounces = ml / 30;
+  return String(
+    ounces >= 0.25 ? Math.round(ounces * 4) / 4 : Math.round(ounces * 100) / 100,
+  );
 };
 const formatDate = (value: string) =>
   new Date(value).toLocaleDateString("zh-CN", {
@@ -113,7 +126,10 @@ function App() {
   const [notebook, setNotebook] = useState<Notebook>(storage.getNotebook);
   const [selected, setSelected] = useState<Recipe | null>(null);
   const [editing, setEditing] = useState<Recipe | "new" | null>(null);
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState<{
+    message: string;
+    action?: ToastAction;
+  } | null>(null);
   const [revision, setRevision] = useState(0);
   const [issues, setIssues] = useState<string[]>(() => {
     storage.getApi();
@@ -129,13 +145,16 @@ function App() {
     ],
     [customRecipes],
   );
-  const notify = (message: string) => setToast(message);
+  const notify: Notify = (message, action) => setToast({ message, action });
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 });
   }, [tab]);
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(""), 4200);
+    const timer = window.setTimeout(
+      () => setToast(null),
+      toast.action ? 6500 : 4200,
+    );
     return () => window.clearTimeout(timer);
   }, [toast]);
   const saveNotebook = (value: Notebook) => {
@@ -282,7 +301,7 @@ function App() {
             <div>
               <b>部分本地数据暂时无法读取</b>
               <p>
-                {issues.join("；")}。请到我的手册导入有效备份，或恢复本机快照。
+                {issues.join("；")}。请到我的手册导入有效备份，或撤销最近一次修改。
               </p>
             </div>
             <button aria-label="关闭提示" onClick={() => setIssues([])}>
@@ -306,6 +325,7 @@ function App() {
             pantry={pantry}
             setPantry={updatePantry}
             onSelect={setSelected}
+            notify={notify}
           />
         </div>
         <div hidden={tab !== "chat"} className="chat-container">
@@ -390,7 +410,18 @@ function App() {
       {toast && (
         <div className="toast" role="status">
           <Check size={17} />
-          {toast}
+          <span>{toast.message}</span>
+          {toast.action && (
+            <button
+              className="toast-action"
+              onClick={() => {
+                toast.action?.run();
+                setToast(null);
+              }}
+            >
+              {toast.action.label}
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -462,29 +493,25 @@ function RecipeLibrary({
   const bases = [...new Set(recipes.map((recipe) => recipe.base))].sort(
     (a, b) => a.localeCompare(b, "zh-CN"),
   );
-  const filtered = recipes.filter(
-    (recipe) =>
-      (filter === "全部" ||
-        (filter === "收藏"
-          ? favorites.includes(recipe.id)
-          : filter === "无酒精"
-            ? recipe.strength === 0
-            : recipe.era === filter)) &&
-      (base === "全部基酒" || recipe.base === base) &&
-      (!query ||
-        tidy(
-          [
-            recipe.name,
-            recipe.englishName,
-            recipe.base,
-            recipe.description,
-            ...recipe.profile,
-            ...recipe.ingredients.map((item) => item.name),
-          ].join(" "),
-        ).includes(tidy(query)) ||
-        recipe.ingredients.some((item) =>
-          normalizeIngredient(item.name).includes(normalizeIngredient(query)),
-        )),
+  const filtered = useMemo(
+    () =>
+      searchRecipes(recipes, query).filter(
+        (recipe) =>
+          (filter === "全部" ||
+            (filter === "收藏"
+              ? favorites.includes(recipe.id)
+              : filter === "无酒精"
+                ? recipe.strength === 0
+                : recipe.era === filter)) &&
+          (base === "全部基酒" || recipe.base === base),
+      ),
+    [recipes, query, filter, base, favorites],
+  );
+  const readyCount = useMemo(
+    () =>
+      pantryMatches(recipes, pantry).filter((item) => !item.missing.length)
+        .length,
+    [recipes, pantry],
   );
   const dayHash =
     Array.from(dateKey()).reduce(
@@ -541,11 +568,7 @@ function RecipeLibrary({
             <span className="small-label">FROM YOUR BAR</span>
             <PackageCheck size={25} />
             <strong>
-              {
-                pantryMatches(recipes, pantry).filter(
-                  (item) => !item.missing.length,
-                ).length
-              }
+              {readyCount}
               <span>杯</span>
             </strong>
             <h3>原料已经就绪</h3>
@@ -908,55 +931,95 @@ function Pantry({
   pantry,
   setPantry,
   onSelect,
+  notify,
 }: {
   recipes: Recipe[];
   pantry: string[];
   setPantry: (value: string[]) => void;
   onSelect: (recipe: Recipe) => void;
+  notify: Notify;
 }) {
   const [input, setInput] = useState("");
   const [visible, setVisible] = useState(8);
   const [readyVisible, setReadyVisible] = useState(8);
-  const ingredientNames = [
-    ...new Set([
-      ...commonPantry,
-      ...recipes.flatMap((item) =>
-        item.ingredients.map((ingredient) => ingredient.name),
-      ),
-    ]),
-  ];
-  const suggestions = ingredientNames
-    .filter(
-      (name) =>
-        !pantry.some(
-          (item) => normalizeIngredient(item) === normalizeIngredient(name),
-        ) &&
-        (!input || tidy(name).includes(tidy(input))),
-    )
-    .slice(0, 8);
+  const [group, setGroup] = useState(pantryGroups[0].label);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const latest = useRef(pantry);
+  latest.current = pantry;
+  const owned = (name: string, list = pantry) =>
+    list.find(
+      (item) => normalizeIngredient(item) === normalizeIngredient(name),
+    );
+  const ingredientNames = useMemo(
+    () => [
+      ...new Set([
+        ...commonPantry,
+        ...recipes.flatMap((item) =>
+          item.ingredients.map((ingredient) => ingredient.name),
+        ),
+      ]),
+    ],
+    [recipes],
+  );
+  const suggestions = input
+    ? ingredientNames
+        .filter((name) => !owned(name) && tidy(name).includes(tidy(input)))
+        .slice(0, 8)
+    : [];
   const matches = useMemo(
     () => pantryMatches(recipes, pantry),
     [recipes, pantry],
   );
   const exact = matches.filter((item) => !item.missing.length);
-  const close = matches.filter(
-    (item) => item.missing.length > 0 && item.missing.length <= 2,
-  );
+  // With an empty pantry every two-ingredient recipe would look "nearly ready".
+  const close = pantry.length
+    ? matches.filter(
+        (item) => item.missing.length > 0 && item.missing.length <= 2,
+      )
+    : [];
   const shopping = useMemo(
-    () => shoppingSuggestions(recipes, pantry).slice(0, 4),
+    () =>
+      pantry.length ? shoppingSuggestions(recipes, pantry).slice(0, 4) : [],
     [recipes, pantry],
   );
+  const refinements = useMemo(
+    () =>
+      pantry
+        .filter((item) => !skipped.includes(item))
+        .map((item) => ({
+          item,
+          options: refinementsFor(item, recipes, pantry),
+        }))
+        .filter((entry) => entry.options.length > 0),
+    [recipes, pantry, skipped],
+  );
+  const currentGroup =
+    pantryGroups.find((item) => item.label === group) || pantryGroups[0];
   const add = (name: string) => {
     const value = name.trim();
-    if (
-      value &&
-      !pantry.some(
-        (item) => normalizeIngredient(item) === normalizeIngredient(value),
-      )
-    )
-      setPantry([...pantry, value]);
+    if (value && !owned(value)) setPantry([...pantry, value]);
     setInput("");
   };
+  const remove = (name: string) => {
+    const position = pantry.indexOf(name);
+    setPantry(pantry.filter((item) => item !== name));
+    notify(`已移除「${name}」`, {
+      label: "撤销",
+      run: () => {
+        const current = latest.current;
+        if (owned(name, current)) return;
+        const at = position < 0 ? current.length : Math.min(position, current.length);
+        setPantry([...current.slice(0, at), name, ...current.slice(at)]);
+      },
+    });
+  };
+  const toggle = (name: string) => {
+    const existing = owned(name);
+    if (existing) remove(existing);
+    else setPantry([...pantry, name]);
+  };
+  const refine = (generic: string, specific: string) =>
+    setPantry([...pantry.filter((item) => item !== generic), specific]);
   return (
     <section className="screen">
       <PageHeader
@@ -1005,9 +1068,7 @@ function Pantry({
             {pantry.map((name) => (
               <button
                 key={name}
-                onClick={() =>
-                  setPantry(pantry.filter((item) => item !== name))
-                }
+                onClick={() => remove(name)}
                 aria-label={`移除${name}`}
               >
                 {name}
@@ -1020,17 +1081,70 @@ function Pantry({
               先选一瓶基酒，再加一些果汁、糖浆和气泡。
             </p>
           )}
+          {refinements.map(({ item, options }) => (
+            <div className="refine-card" key={item}>
+              <p>
+                <b>「{item}」</b>具体是哪一种？选一下能多调几杯。
+              </p>
+              <div>
+                {options.map((option) => (
+                  <button
+                    key={option.name}
+                    onClick={() => refine(item, option.name)}
+                    aria-label={`把${item}改为${option.name}`}
+                  >
+                    {option.name}
+                    {option.unlocks > 0 && <small>+{option.unlocks}</small>}
+                  </button>
+                ))}
+                <button
+                  className="refine-skip"
+                  onClick={() => setSkipped([...skipped, item])}
+                >
+                  先不选
+                </button>
+              </div>
+            </div>
+          ))}
           <span className="small-label">
-            {input ? "也可以直接添加输入的原料" : "常用原料 · 点击加入"}
+            {input ? "也可以直接添加输入的原料" : "常用原料 · 点一下加入，再点移除"}
           </span>
-          <div className="quick-pantry">
-            {suggestions.slice(0, input ? 0 : 8).map((name) => (
-              <button key={name} onClick={() => add(name)}>
-                <Plus size={13} />
-                {name}
-              </button>
-            ))}
-          </div>
+          {!input && (
+            <>
+              <div className="group-tabs" aria-label="原料分类">
+                {pantryGroups.map((item) => {
+                  const count = item.items.filter((name) => owned(name)).length;
+                  return (
+                    <button
+                      key={item.label}
+                      className={item.label === currentGroup.label ? "active" : ""}
+                      aria-pressed={item.label === currentGroup.label}
+                      onClick={() => setGroup(item.label)}
+                    >
+                      {item.label}
+                      {count > 0 && <small>{count}</small>}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="quick-pantry">
+                {currentGroup.items.map((name) => {
+                  const selected = !!owned(name);
+                  return (
+                    <button
+                      key={name}
+                      className={selected ? "owned" : ""}
+                      aria-pressed={selected}
+                      onClick={() => toggle(name)}
+                    >
+                      {selected ? <Check size={13} /> : <Plus size={13} />}
+                      {name}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </div>
         <div className="match-summary">
           <span className="small-label">THE POSSIBILITIES</span>
@@ -1147,7 +1261,7 @@ function Pantry({
     </section>
   );
 }
-type DisplayMessage = ChatMessage & { recipeIds?: string[] };
+type DisplayMessage = ChatRecord;
 function Bartender({
   recipes,
   pantry,
@@ -1158,14 +1272,15 @@ function Bartender({
   recipes: Recipe[];
   pantry: string[];
   onSelect: (recipe: Recipe) => void;
-  notify: (value: string) => void;
+  notify: Notify;
   active: boolean;
 }) {
-  const [messages, setMessages] = useState<DisplayMessage[]>([]);
+  const [messages, setMessages] = useState<DisplayMessage[]>(storage.getChat);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
   const [settings, setSettings] = useState<ApiSettings>(storage.getApi);
-  const [tested, setTested] = useState(false);
+  const [tested, setTested] = useState(() => !!settings.lastTest?.ok);
   const [showSettings, setShowSettings] = useState(false);
   const [failure, setFailure] = useState("");
   const controller = useRef<AbortController | null>(null);
@@ -1179,6 +1294,30 @@ function Bartender({
       });
   }, [messages, loading, active]);
   useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => storage.saveChat(messages), [messages]);
+  useEffect(() => {
+    if (!loading) return;
+    const started = Date.now();
+    setElapsed(0);
+    const timer = window.setInterval(
+      () => setElapsed(Math.floor((Date.now() - started) / 1000)),
+      1000,
+    );
+    return () => window.clearInterval(timer);
+  }, [loading]);
+  const rememberWorking = () => {
+    if (tested) return;
+    setTested(true);
+    const next: ApiSettings = {
+      ...settings,
+      lastTest: {
+        ok: true,
+        detail: "对话请求成功",
+        testedAt: new Date().toISOString(),
+      },
+    };
+    if (storage.saveApi(next).ok) setSettings(next);
+  };
   const request = async (next: DisplayMessage[]) => {
     const requestController = new AbortController();
     controller.current = requestController;
@@ -1191,6 +1330,14 @@ function Bartender({
         recipes,
         pantry,
       );
+      let contextIds: string[] = [];
+      try {
+        contextIds = (
+          (JSON.parse(context) as { recipes?: { id: string }[] }).recipes || []
+        ).map((item) => item.id);
+      } catch {
+        /* The context is only used to rank linked recipes. */
+      }
       const answer = await postChatCompletion(
         settings,
         next.slice(-12).map(({ role, content }) => ({ role, content })),
@@ -1199,8 +1346,16 @@ function Bartender({
         requestController.signal,
       );
       if (!requestController.signal.aborted) {
-        setMessages([...next, { role: "assistant", content: answer }]);
-        setTested(true);
+        const recipeIds = linkRecipes(answer, recipes, contextIds);
+        setMessages([
+          ...next,
+          {
+            role: "assistant",
+            content: answer,
+            ...(recipeIds.length ? { recipeIds } : {}),
+          },
+        ]);
+        rememberWorking();
       }
     } catch (error) {
       if (!requestController.signal.aborted)
@@ -1225,10 +1380,17 @@ function Bartender({
       await request(next);
       return;
     }
-    const recommendations = recommendRecipes(question, recipes, pantry, 4);
-    const content = recommendations.length
-      ? `根据你的要求，挑了 ${recommendations.length} 杯配方。点开看看比例和步骤${pantry.length ? "，缺少的原料也会一起列出" : ""}。`
-      : "配方库里暂时没有同时满足这些条件的配方。试试放宽风味要求，或换一种基酒。";
+    const { recipes: recommendations, understood } = recommend(
+      question,
+      recipes,
+      pantry,
+      4,
+    );
+    const content = !recommendations.length
+      ? "配方库里暂时没有同时满足这些条件的配方。试试放宽风味要求，或换一种基酒。"
+      : understood
+        ? `根据你的要求，挑了 ${recommendations.length} 杯配方。点开看看比例和步骤${pantry.length ? "，缺少的原料也会一起列出" : ""}。`
+        : `先随手挑了 ${recommendations.length} 杯${pantry.length ? "你手边比较好做的" : "不同风格的"}。想更准一点，可以说说风味（酸甜、清爽、苦、奶香）、基酒、原料，或者场合（夏天、餐后、聚会）。`;
     setMessages([
       ...next,
       {
@@ -1323,7 +1485,13 @@ function Bartender({
               </span>
             )}
             <div className="message-content">
-              <div className="message-text">{message.content}</div>
+              {message.role === "assistant" ? (
+                <div className="message-text markdown">
+                  <Markdown text={message.content} />
+                </div>
+              ) : (
+                <div className="message-text">{message.content}</div>
+              )}
               {message.recipeIds && (
                 <div className="chat-recipes">
                   {message.recipeIds.map((id) => {
@@ -1364,6 +1532,9 @@ function Bartender({
             <div className="message-text thinking">
               <LoaderCircle className="spin" size={17} />
               正在寻找这杯的灵感…
+              {elapsed >= 5 && (
+                <span className="thinking-time">已等待 {elapsed} 秒</span>
+              )}
             </div>
           </div>
         )}
@@ -1425,13 +1596,32 @@ function Bartender({
           initial={settings}
           onClose={() => setShowSettings(false)}
           onSave={(value, wasTested) => {
-            const result = storage.saveApi(value);
+            const unchanged =
+              value.endpoint === settings.endpoint &&
+              value.apiKey === settings.apiKey &&
+              value.model === settings.model;
+            const lastTest = wasTested
+              ? {
+                  ok: true,
+                  detail: "连接测试成功",
+                  testedAt: new Date().toISOString(),
+                }
+              : unchanged
+                ? settings.lastTest
+                : undefined;
+            const next: ApiSettings = {
+              endpoint: value.endpoint,
+              apiKey: value.apiKey,
+              model: value.model,
+              ...(lastTest ? { lastTest } : {}),
+            };
+            const result = storage.saveApi(next);
             if (!result.ok) {
               notify(result.error || "设置保存失败");
               return;
             }
-            setSettings(value);
-            setTested(wasTested);
+            setSettings(next);
+            setTested(!!lastTest?.ok);
             setShowSettings(false);
             notify("对话设置已保存");
           }}
@@ -1502,13 +1692,25 @@ function Profile({
   const recover = () => {
     if (
       !window.confirm(
-        "恢复到上一次保存前的快照？当前数据会被替换，请先导出备份。",
+        "撤销最近一次修改，回到那次保存前的数据？当前数据会被替换，请先导出备份。",
       )
     )
       return;
     const result = storage.recoverBackup();
     if (result.ok) onImported();
     else notify(result.error || "快照恢复失败");
+  };
+  const importUndo = storage.getImportUndo();
+  const undoImport = () => {
+    if (
+      !window.confirm(
+        `撤销上次导入，回到 ${importUndo ? new Date(importUndo).toLocaleString("zh-CN", { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }) : ""} 导入前的数据？导入之后做的修改会被替换。`,
+      )
+    )
+      return;
+    const result = storage.undoImport();
+    if (result.ok) onImported();
+    else notify(result.error || "撤销导入失败");
   };
   useEffect(() => setVisible(10), [view]);
   const displayed = view === "收藏" ? favorites : customRecipes;
@@ -1673,10 +1875,16 @@ function Profile({
             <ArrowUpFromLine size={17} />
             导入备份
           </button>
+          {importUndo && (
+            <button className="text-button" onClick={undoImport}>
+              <RotateCcw size={16} />
+              撤销上次导入
+            </button>
+          )}
           {storage.getRecoveryAvailable() && (
             <button className="text-button" onClick={recover}>
               <RotateCcw size={16} />
-              恢复上次快照
+              撤销最近一次修改
             </button>
           )}
           <input
@@ -1801,6 +2009,11 @@ function RecipeDetail({
   const [running, setRunning] = useState(false);
   const [draftNote, setDraftNote] = useState(note);
   const [didFinish, setDidFinish] = useState(false);
+  const [volumeUnit, setVolumeUnit] = useState(storage.getVolumeUnit);
+  const chooseUnit = (unit: "ml" | "oz") => {
+    setVolumeUnit(unit);
+    storage.saveVolumeUnit(unit);
+  };
   const missing = missingFor(recipe, pantry);
   const noteDirty = JSON.stringify(note) !== JSON.stringify(draftNote);
   const allowLeave = () =>
@@ -1963,6 +2176,19 @@ function RecipeDetail({
           </div>
         )}
         <SectionHeading title="所需材料">
+          <div className="ingredient-tools">
+          <div className="unit-toggle" role="group" aria-label="份量单位">
+            {(["ml", "oz"] as const).map((unit) => (
+              <button
+                key={unit}
+                aria-pressed={volumeUnit === unit}
+                className={volumeUnit === unit ? "active" : ""}
+                onClick={() => chooseUnit(unit)}
+              >
+                {unit}
+              </button>
+            ))}
+          </div>
           <div className="scale-control">
             <button
               onClick={() => setScale((value) => Math.max(0.5, value - 0.5))}
@@ -1979,6 +2205,7 @@ function RecipeDetail({
             >
               <Plus size={14} />
             </button>
+          </div>
           </div>
         </SectionHeading>
         <div className="ingredient-list">
@@ -2014,6 +2241,10 @@ function RecipeDetail({
               <strong>
                 {item.unit === "适量" ? (
                   "适量"
+                ) : volumeUnit === "oz" && item.unit === "ml" ? (
+                  <>
+                    {formatOunces(item.amount * scale)} <small>oz</small>
+                  </>
                 ) : (
                   <>
                     {Number((item.amount * scale).toFixed(4))}{" "}
