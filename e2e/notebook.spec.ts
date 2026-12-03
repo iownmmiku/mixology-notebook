@@ -136,7 +136,7 @@ test("catalog search, source and quantities work without horizontal overflow", a
 }) => {
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: /发现你的下一杯/ }),
+    page.getByRole("heading", { name: /酒单/ }),
   ).toBeVisible();
   await openFlower(page);
   await expect(page.getByText("7.5 ml", { exact: true })).toBeVisible();
@@ -521,4 +521,64 @@ test("removing a pantry item can be undone and an empty pantry shows nothing nea
       () => JSON.parse(localStorage.getItem("mixology-pantry-v1")!).data,
     ),
   ).toEqual(["金酒", "安格仕苦精"]);
+});
+
+test("home shelves lead into filtered lists and back", async ({ page }) => {
+  await seed(page, {
+    "mixology-pantry-v1": JSON.stringify(["白朗姆酒", "青柠汁", "糖浆"]),
+  });
+  await page.goto("/");
+  const pantrySection = page.getByRole("region", { name: "用你的酒柜" });
+  await expect(pantrySection).toContainText("3 种原料");
+  await expect(pantrySection.getByRole("button", { name: "查看黛绮莉配方" })).toContainText(
+    "可调",
+  );
+
+  const daily = page.getByRole("button", { name: /^今日一杯：/ });
+  const firstPick = await daily.getAttribute("aria-label");
+  await page.getByRole("button", { name: "换一杯", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^今日一杯：|^再来一杯/ })).toHaveCount(1);
+  expect(
+    await page.locator(".daily-open").getAttribute("aria-label"),
+  ).not.toBe(firstPick);
+
+  await pantrySection.getByRole("button", { name: /^全部 \d+ 杯/ }).click();
+  const list = page.getByRole("region", { name: "配方列表" });
+  await expect(list.getByRole("heading", { name: /现在就能调/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "去掉现在能调" })).toBeVisible();
+  await expect(list.locator(".recipe-item")).not.toHaveCount(0);
+  await expect(list.locator(".recipe-item:not(:has(.pantry-badge.ready))")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "按基酒" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await expect(list.getByRole("heading", { name: /全部配方/ })).toBeVisible();
+  await page.getByRole("button", { name: /^金酒，\d+ 杯$/ }).click();
+  await expect(list.getByRole("heading", { name: /^金酒/ })).toBeVisible();
+  for (const meta of await list.locator(".item-meta").allTextContents())
+    expect(meta).toContain("金酒");
+  await page.getByRole("button", { name: "去掉基酒：金酒" }).click();
+  await page.getByRole("region", { name: "按口味" }).getByRole("button", { name: "清爽" }).click();
+  await expect(list.getByRole("heading", { name: /^清爽/ })).toBeVisible();
+  await page.getByRole("button", { name: "返回", exact: true }).click();
+
+  await page.getByLabel("搜索配方", { exact: true }).fill("干马天尼");
+  await expect(
+    list.getByRole("button", { name: "查看干马天尼配方", exact: true }).locator("svg"),
+  ).toHaveAttribute("data-glass", "martini");
+  await page.getByRole("button", { name: "清空搜索", exact: true }).click();
+
+  const main = page.locator("main");
+  await main.evaluate((element) => element.scrollTo({ top: 2400 }));
+  const toTop = page.getByRole("button", { name: "回到顶部", exact: true });
+  await expect(toTop).toBeVisible();
+  await toTop.click();
+  await expect.poll(() => main.evaluate((element) => element.scrollTop)).toBe(0);
+  await expect(toTop).toHaveCount(0);
+});
+
+test("an empty pantry on the home page points to the pantry", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("option", { name: "能调优先" })).toHaveCount(0);
+  await page.getByRole("button", { name: /酒柜还是空的/ }).click();
+  await expect(page.getByRole("heading", { name: /差一点就能调/ })).toBeVisible();
 });
