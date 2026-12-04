@@ -6,11 +6,15 @@ import { signatureSeeds } from './signature';
 import { collectedClassicSeeds } from './collectedClassics';
 import { collectedModernSeeds } from './collectedModern';
 import { collectedMocktailSeeds } from './collectedMocktails';
+import { moreClassicSeeds } from './moreClassics';
+import { moreModernSeeds } from './moreModern';
+import { moreMocktailSeeds } from './moreMocktails';
 import { make } from './shared';
 
 const allSeeds = [
   ...ibaSeeds, ...extraSeeds, ...mocktailSeeds, ...signatureSeeds,
   ...collectedClassicSeeds, ...collectedModernSeeds, ...collectedMocktailSeeds,
+  ...moreClassicSeeds, ...moreModernSeeds, ...moreMocktailSeeds,
 ];
 
 export const builtInRecipes: Recipe[] = allSeeds.map(make);
@@ -44,7 +48,7 @@ export const pantryGroups: { label: string; items: string[] }[] = [
     label: '糖浆与甜味',
     items: ['糖浆', '蜂蜜糖浆', '石榴糖浆', '姜糖浆', '杏仁糖浆', '龙舌兰糖浆', '蜂蜜', '方糖', '细砂糖'],
   },
-  { label: '气泡与软饮', items: ['苏打水', '汤力水', '可乐', '姜汁啤酒', '柠檬汽水'] },
+  { label: '气泡与软饮', items: ['苏打水', '汤力水', '可乐', '姜汁啤酒', '姜汁汽水', '柠檬汽水'] },
   {
     label: '苦精与其他',
     items: [

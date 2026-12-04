@@ -5,9 +5,9 @@ import { isAlcoholicIngredient } from '../src/domain';
 
 const byId = (id: string) => builtInRecipes.find(recipe => recipe.id === id)!;
 
-test('all 271 built-in recipes retain unique ids and usable ingredients and steps', () => {
-  assert.equal(builtInRecipes.length, 271);
-  assert.equal(new Set(builtInRecipes.map(recipe => recipe.id)).size, 271);
+test('all 331 built-in recipes retain unique ids and usable ingredients and steps', () => {
+  assert.equal(builtInRecipes.length, 331);
+  assert.equal(new Set(builtInRecipes.map(recipe => recipe.id)).size, 331);
   for (const recipe of builtInRecipes) {
     assert.ok(recipe.name.trim());
     assert.ok(recipe.ingredients.length > 0);
@@ -22,7 +22,7 @@ test('all 271 built-in recipes retain unique ids and usable ingredients and step
 
 test('collected recipes have individual source links and do not duplicate existing names', () => {
   const collected = builtInRecipes.filter(recipe => recipe.id.startsWith('collected-'));
-  assert.equal(collected.length, 60);
+  assert.equal(collected.length, 120);
   const normalizedNames = builtInRecipes.map(recipe => recipe.englishName
     .normalize('NFKD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[^a-z0-9]/g, ''));
   assert.equal(new Set(normalizedNames).size, builtInRecipes.length);
@@ -35,9 +35,9 @@ test('collected recipes have individual source links and do not duplicate existi
   }
 });
 
-test('the twenty new mocktails contain no recognized alcoholic ingredients', () => {
+test('the forty collected mocktails contain no recognized alcoholic ingredients', () => {
   const collected = builtInRecipes.filter(recipe => recipe.id.startsWith('collected-') && recipe.era === '无酒精');
-  assert.equal(collected.length, 20);
+  assert.equal(collected.length, 40);
   for (const recipe of collected) {
     assert.equal(recipe.strength, 0, recipe.id);
     assert.equal(recipe.ingredients.some(item => isAlcoholicIngredient(item.name)), false, recipe.id);
