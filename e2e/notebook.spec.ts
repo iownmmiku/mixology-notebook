@@ -1,7 +1,17 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
-const test = base.extend<{ browserErrors: string[] }>({
+const test = base.extend<{ browserErrors: string[]; noUpdateServers: void }>({
+  // The daily update check must not reach the real servers; tests that need
+  // them register their own routes, which take precedence.
+  noUpdateServers: [
+    async ({ page }, use) => {
+      for (const host of ["raw.githubusercontent.com", "cdn.jsdelivr.net", "api.github.com"])
+        await page.route(`https://${host}/**`, (route) => route.abort("internetdisconnected"));
+      await use();
+    },
+    { auto: true },
+  ],
   browserErrors: [
     async ({ page }, use) => {
       const errors: string[] = [];
@@ -382,6 +392,71 @@ test("online chat uses bounded recipe context and handles a mocked provider resp
   expect(submitted).toBe(true);
 });
 
+test("the bartender's reply shows while it is still being written", async ({
+  page,
+}) => {
+  await seed(page, {
+    "mixology-api-settings-v1": JSON.stringify({
+      endpoint: "https://example.test/v1/chat/completions",
+      apiKey: "test-only-key",
+      model: "test-model",
+    }),
+  });
+  // A provider that sends half the reply, then waits until the test lets it finish.
+  await page.addInitScript(() => {
+    const state = window as unknown as {
+      streamRequested?: boolean;
+      finishStream?: () => void;
+    };
+    const original = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      if (!String(input).startsWith("https://example.test/"))
+        return original(input, init);
+      state.streamRequested = JSON.parse(String(init?.body)).stream === true;
+      const encoder = new TextEncoder();
+      const event = (content: string) =>
+        encoder.encode(
+          `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`,
+        );
+      const body = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          controller.enqueue(event("试试**内格"));
+          controller.enqueue(event("罗尼**。"));
+          await new Promise<void>((resolve) => {
+            state.finishStream = resolve;
+          });
+          controller.enqueue(event("\n\n- 加冰搅拌"));
+          controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+          controller.close();
+        },
+      });
+      return new Response(body, {
+        headers: { "content-type": "text/event-stream" },
+      });
+    };
+  });
+  await page.goto("/");
+  await navigate(page, "调酒师");
+  await page.getByLabel("给调酒师的消息").fill("推荐一杯苦一点的");
+  await page.getByRole("button", { name: "发送消息" }).click();
+  const draft = page.locator(".message.assistant.streaming");
+  await expect(draft.locator("strong")).toHaveText("内格罗尼");
+  await expect(page.getByRole("button", { name: "停止生成" })).toBeVisible();
+  await page.evaluate(() =>
+    (window as unknown as { finishStream: () => void }).finishStream(),
+  );
+  await expect(draft).toHaveCount(0);
+  const reply = page.locator(".message.assistant").last();
+  await expect(reply.locator(".markdown li")).toHaveText("加冰搅拌");
+  await expect(reply.locator(".recipe-row")).toContainText("内格罗尼");
+  await expect(page.getByRole("button", { name: "发送消息" })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { streamRequested?: boolean }).streamRequested,
+    ),
+  ).toBe(true);
+});
+
 test("startup preserves damaged personal data and provides a recovery notice", async ({
   page,
 }) => {
@@ -591,9 +666,7 @@ const RELEASE_URL =
   "https://api.github.com/repos/iownmmiku/mixology-notebook/releases/latest";
 const cors = { "access-control-allow-origin": "*" };
 
-test("checking for updates brings in new recipes and points to a newer app", async ({
-  page,
-}) => {
+async function mockUpdates(page: Page) {
   const published = JSON.parse(
     await readFile(new URL("../catalog/recipes.json", import.meta.url), "utf8"),
   );
@@ -633,6 +706,15 @@ test("checking for updates brings in new recipes and points to a newer app", asy
       }),
     }),
   );
+  return published as { revision: number };
+}
+
+test("checking for updates brings in new recipes and points to a newer app", async ({
+  page,
+}) => {
+  const published = await mockUpdates(page);
+  // Already checked today, so only the button checks.
+  await seed(page, { "mixology-update-check-v1": String(Date.now()) });
   await page.goto("/");
   await navigate(page, "我的手册");
   const panel = page.locator(".update-panel");
@@ -656,6 +738,33 @@ test("checking for updates brings in new recipes and points to a newer app", asy
   await expect(
     page.getByRole("button", { name: "查看测试新酒配方", exact: true }),
   ).toBeVisible();
+});
+
+test("once a day the app checks for updates by itself", async ({ page }) => {
+  const published = await mockUpdates(page);
+  await page.goto("/");
+  const toast = page.getByRole("status").filter({ hasText: "发现新版本 9.9.9" });
+  await expect(toast).toContainText(
+    `酒单已更新到第 ${published.revision + 1} 版，新增 1 款`,
+    { timeout: 10000 },
+  );
+  await toast.getByRole("button", { name: "查看" }).click();
+  const panel = page.locator(".update-panel");
+  await expect(panel).toBeInViewport();
+  await expect(panel).toContainText("发现新版本 9.9.9");
+  await expect(panel).toContainText(`酒单第 ${published.revision + 1} 版`);
+  await expect(
+    panel.getByRole("link", { name: "下载安装包" }),
+  ).toHaveAttribute("href", /mixology-notebook-9\.9\.9\.apk$/);
+
+  // Checked today: the next launch does not ask again.
+  let asked = 0;
+  page.on("request", (request) => {
+    if (request.url() === RELEASE_URL) asked++;
+  });
+  await page.reload();
+  await page.waitForTimeout(4000);
+  expect(asked).toBe(0);
 });
 
 test("an update check without network says so and leaves the library alone", async ({
