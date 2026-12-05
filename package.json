@@ -3,6 +3,8 @@
   "private": true,
   "version": "1.5.1",
   "type": "module",
+  "description": "离线调酒手册：配方库、酒柜匹配与 AI 调酒师",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc && vite build",
@@ -11,7 +13,9 @@
     "catalog": "tsx scripts/build-catalog.ts",
     "preview": "vite preview --host 0.0.0.0",
     "android:sync": "npm run build && cap sync android",
-    "android:open": "cap open android"
+    "android:open": "cap open android",
+    "desktop": "npm run build && electron .",
+    "desktop:dist": "npm run build && electron-builder --win nsis"
   },
   "dependencies": {
     "@capacitor/app": "^7.1.2",
@@ -32,8 +36,44 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "tsx": "^4.23.15",
     "typescript": "~5.7.2",
     "vite": "^6.4.3"
+  },
+  "build": {
+    "appId": "com.mixology.notebook",
+    "productName": "调酒手册",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "调酒手册",
+      "uninstallDisplayName": "调酒手册",
+      "artifactName": "mixology-notebook-setup-${version}.${ext}"
+    },
+    "publish": null
   }
 }

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { CATALOG_REVISION, CATALOG_UPDATED } from '../src/data/catalogInfo';
 import { builtInRecipes } from '../src/data/recipes';
 import { createStorage, STORAGE_KEYS } from '../src/storage';
+import type { DesktopRequest, DesktopResponse } from '../src/desktop';
 import type { Catalog, Recipe } from '../src/types';
 import {
   CATALOG_SOURCES, LATEST_RELEASE_API, catalogChanges, compareVersions, fetchCatalog,
@@ -101,21 +102,48 @@ test('the latest release gives its version, page and installer', async () => {
     assets: [
       { name: 'notes.txt', browser_download_url: 'https://github.com/x/notes.txt' },
       { name: 'mixology-notebook-1.6.0.apk', browser_download_url: 'https://github.com/iownmmiku/mixology-notebook/releases/download/v1.6.0/mixology-notebook-1.6.0.apk' },
+      { name: 'mixology-notebook-setup-1.6.0.exe', browser_download_url: 'https://github.com/iownmmiku/mixology-notebook/releases/download/v1.6.0/mixology-notebook-setup-1.6.0.exe' },
     ],
   };
   const calls = await withFetch(() => json(release), async () => {
     const latest = await fetchLatestRelease();
     assert.equal(latest.version, '1.6.0');
-    assert.match(latest.apkUrl!, /1\.6\.0\.apk$/);
+    assert.match(latest.installerUrl!, /1\.6\.0\.apk$/);
     assert.equal(latest.url, release.html_url);
+    assert.match((await fetchLatestRelease('exe')).installerUrl!, /setup-1\.6\.0\.exe$/);
   });
-  assert.deepEqual(calls, [LATEST_RELEASE_API]);
+  assert.deepEqual(calls, [LATEST_RELEASE_API, LATEST_RELEASE_API]);
   await withFetch(() => json({ ...release, assets: [{ name: 'x.apk', browser_download_url: 'https://evil.example/x.apk' }] }),
-    async () => { assert.equal((await fetchLatestRelease()).apkUrl, undefined); });
+    async () => { assert.equal((await fetchLatestRelease()).installerUrl, undefined); });
   await withFetch(() => json({ message: 'rate limited' }, 403),
     async () => { await assert.rejects(fetchLatestRelease(), /太频繁/); });
   await withFetch(() => json({ tag_name: 'nightly', html_url: release.html_url }),
     async () => { await assert.rejects(fetchLatestRelease(), /格式不正确/); });
+});
+
+test('the desktop app fetches through its main process instead of the page', async () => {
+  const requests: DesktopRequest[] = [];
+  const answers: DesktopResponse[] = [
+    { ok: false, error: 'network' },
+    { ok: true, status: 200, body: JSON.stringify(catalogOf(7, [extra])) },
+    { ok: true, status: 403, body: '{}' },
+  ];
+  (globalThis as { desktop?: unknown }).desktop = {
+    request: async (options: DesktopRequest) => { requests.push(options); return answers.shift()!; },
+  };
+  try {
+    const calls = await withFetch(() => { throw new Error('the page should not fetch'); }, async () => {
+      assert.equal((await fetchCatalog()).revision, 7);
+      await assert.rejects(fetchLatestRelease('exe'), /太频繁/);
+    });
+    assert.deepEqual(calls, []);
+    assert.deepEqual(
+      requests.map(item => [item.method, item.url, item.redirect]),
+      [...CATALOG_SOURCES.map(url => ['GET', url, 'follow']), ['GET', LATEST_RELEASE_API, 'follow']],
+    );
+  } finally {
+    delete (globalThis as { desktop?: unknown }).desktop;
+  }
 });
 
 test('versions compare part by part', () => {

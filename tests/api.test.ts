@@ -115,3 +115,32 @@ test('connection test validates settings and successful model output using mocks
     assert.equal(calls, 1);
   });
 });
+
+test('the desktop app sends chat through its main process with redirects refused', async () => {
+  const sent: { url: string; method: string; redirect: string; body?: string; auth?: string }[] = [];
+  const answers = [
+    { ok: true, status: 200, body: JSON.stringify({ choices: [{ message: { content: '桌面端回复' } }] }) },
+    { ok: false, error: 'network' },
+    { ok: false, error: 'timeout' },
+  ];
+  (globalThis as { desktop?: unknown }).desktop = {
+    request: async (options: { url: string; method: string; redirect: string; body?: string; headers: Record<string, string> }) => {
+      sent.push({ url: options.url, method: options.method, redirect: options.redirect, body: options.body, auth: options.headers.Authorization });
+      return answers.shift();
+    },
+  };
+  try {
+    await withFetch((async () => { throw new Error('the page should not fetch'); }) as typeof fetch, async () => {
+      assert.equal(await postChatCompletion(settings, messages, [], ''), '桌面端回复');
+      await assert.rejects(postChatCompletion(settings, messages, [], ''), /无法连接接口/);
+      await assert.rejects(postChatCompletion(settings, messages, [], ''), /超时/);
+    });
+    assert.deepEqual(sent[0], {
+      url: 'https://example.com/v1/chat/completions', method: 'POST', redirect: 'error',
+      body: sent[0].body, auth: 'Bearer test-only-key',
+    });
+    assert.equal(JSON.parse(sent[0].body!).model, 'test-model');
+  } finally {
+    delete (globalThis as { desktop?: unknown }).desktop;
+  }
+});
