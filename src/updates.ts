@@ -146,3 +146,10 @@ export function catalogChanges(current: Recipe[], next: Recipe[]): { added: numb
   }
   return { added, revised };
 }
+
+/** How often the app looks for updates by itself. */
+export const AUTO_CHECK_INTERVAL = 24 * 60 * 60 * 1000;
+/** Due when a day has passed since the last check that reached a server, or the clock went back. */
+export function updateCheckDue(last: number, now: number): boolean {
+  return !(last > 0) || now < last || now - last >= AUTO_CHECK_INTERVAL;
+}

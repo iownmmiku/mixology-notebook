@@ -1,6 +1,8 @@
 import { Component, StrictMode, type ErrorInfo, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { prepareApiKey } from './keyVault';
+import { bakeGrain } from './grain';
 // Print typefaces, bundled so the app looks the same offline on every device (SIL OFL 1.1).
 import '@fontsource-variable/noto-serif-sc/wght.css';
 import '@fontsource/im-fell-english/400.css';
@@ -53,10 +55,19 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
   }
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-  </StrictMode>,
-);
+// Read the API key from the system's encrypted store first (a few ms); never
+// hold up the app for long if that store does not answer.
+void Promise.race([
+  prepareApiKey().catch(() => undefined),
+  new Promise((resolve) => setTimeout(resolve, 3000)),
+]).then(() => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+    </StrictMode>,
+  );
+  // After the first screen is up: swap the paper texture for cheaper bitmaps.
+  setTimeout(() => void bakeGrain(), 300);
+});

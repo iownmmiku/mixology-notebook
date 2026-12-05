@@ -4,6 +4,8 @@ export type SaveResult = { ok: boolean; error?: string };
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 type Validator<T> = (value: unknown) => value is T;
 type PersonalData = { recipes: Recipe[]; pantry: string[]; notebook: NotebookData };
+/** As saved: with `keyStore: 'vault'` the key is in the system's encrypted store, not here. */
+type StoredApi = ApiSettings & { keyStore?: 'vault' };
 
 export const STORAGE_KEYS = {
   recipes: 'mixology-custom-recipes-v1',
@@ -16,6 +18,7 @@ export const STORAGE_KEYS = {
   chat: 'mixology-chat-v1',
   volumeUnit: 'mixology-volume-unit-v1',
   catalog: 'mixology-catalog-v1',
+  updateCheck: 'mixology-update-check-v1',
 } as const;
 
 const PERSONAL_KEYS: string[] = [STORAGE_KEYS.recipes, STORAGE_KEYS.pantry, STORAGE_KEYS.notebook];
@@ -83,8 +86,9 @@ export function isCatalog(value: unknown): value is Catalog {
     && typeof value.revision === 'number' && Number.isInteger(value.revision) && value.revision > 0
     && str(value.updatedAt, 40) && isRecipes(value.recipes) && value.recipes.length > 0;
 }
-function isApi(value: unknown): value is ApiSettings {
-  return record(value) && keys(value, ['endpoint', 'apiKey', 'model'], ['lastTest'])
+function isApi(value: unknown): value is StoredApi {
+  return record(value) && keys(value, ['endpoint', 'apiKey', 'model'], ['lastTest', 'keyStore'])
+    && (value.keyStore === undefined || value.keyStore === 'vault')
     && str(value.endpoint, 2000, true) && str(value.apiKey, 10000, true) && str(value.model, 500, true)
     && (value.lastTest === undefined || (record(value.lastTest)
       && keys(value.lastTest, ['ok', 'detail', 'testedAt']) && typeof value.lastTest.ok === 'boolean'
@@ -117,11 +121,20 @@ function message(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** API credentials stay in this device's localStorage and never enter exported backups. */
+/** API credentials stay on this device and never enter exported backups. */
 export function createStorage(provided?: StorageLike) {
   const problems = new Map<string, string>();
   const blocked = new Set<string>();
   const backend = () => provided ?? localStorage;
+  /** The key read from the encrypted store at launch; null when that store is not used. */
+  let vaultKey: string | null = null;
+  const readApi = () => read<StoredApi>(STORAGE_KEYS.api, isApi, defaultApi);
+  function fromStored({ keyStore, ...settings }: StoredApi): ApiSettings {
+    return keyStore === 'vault' ? { ...settings, apiKey: vaultKey ?? '' } : settings;
+  }
+  function toStored(settings: ApiSettings): StoredApi {
+    return vaultKey && settings.apiKey === vaultKey ? { ...settings, apiKey: '', keyStore: 'vault' } : settings;
+  }
 
   function read<T>(key: string, validate: Validator<T>, fallback: () => T): T {
     try {
@@ -209,11 +222,16 @@ export function createStorage(provided?: StorageLike) {
   return {
     getRecipes: () => read(STORAGE_KEYS.recipes, isRecipes, () => []),
     getPantry: () => read(STORAGE_KEYS.pantry, uniqueStringList, () => []),
-    getApi: () => read(STORAGE_KEYS.api, isApi, defaultApi),
+    getApi: () => fromStored(readApi()),
     getNotebook: () => read(STORAGE_KEYS.notebook, isNotebook, emptyNotebook),
     saveRecipes: (recipes: Recipe[]) => save(STORAGE_KEYS.recipes, recipes, isRecipes, () => []),
     savePantry: (pantry: string[]) => save(STORAGE_KEYS.pantry, pantry, uniqueStringList, () => []),
-    saveApi: (settings: ApiSettings) => save(STORAGE_KEYS.api, settings, isApi, defaultApi),
+    /** Leaves the key out when it equals the one held in the encrypted store (see keyVault.ts). */
+    saveApi: (settings: ApiSettings) => save<StoredApi>(STORAGE_KEYS.api, toStored(settings), isApi, defaultApi),
+    /** Whether the saved settings say the key is in the encrypted store. */
+    apiKeyInVault: () => readApi().keyStore === 'vault',
+    /** The key from the encrypted store, or null to keep keys in plain storage. */
+    useVaultKey(key: string | null) { vaultKey = key; },
     saveNotebook: (notebook: NotebookData) => save(STORAGE_KEYS.notebook, notebook, isNotebook, emptyNotebook),
     getIssues: () => [...problems.values()],
     exportBackup(): string {
@@ -303,6 +321,16 @@ export function createStorage(provided?: StorageLike) {
       } catch (error) {
         return { ok: false, error: `酒单保存失败：${message(error)}。请检查设备存储空间。` };
       }
+    },
+    /** When the app last reached the update servers by itself, in ms; 0 if never. */
+    getLastUpdateCheck(): number {
+      try {
+        const value = Number(backend().getItem(STORAGE_KEYS.updateCheck));
+        return Number.isFinite(value) && value > 0 ? value : 0;
+      } catch { return 0; }
+    },
+    saveLastUpdateCheck(at: number): void {
+      try { backend().setItem(STORAGE_KEYS.updateCheck, String(at)); } catch { /* Checks again next launch. */ }
     },
     getVolumeUnit(): 'ml' | 'oz' {
       try { return backend().getItem(STORAGE_KEYS.volumeUnit) === 'oz' ? 'oz' : 'ml'; } catch { return 'ml'; }
