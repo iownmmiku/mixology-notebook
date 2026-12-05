@@ -1,4 +1,4 @@
-import type { ApiSettings, ChatRecord, NotebookData, Recipe } from './types';
+import type { ApiSettings, Catalog, ChatRecord, NotebookData, Recipe } from './types';
 
 export type SaveResult = { ok: boolean; error?: string };
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -15,6 +15,7 @@ export const STORAGE_KEYS = {
   apiRecovery: 'mixology-api-recovery-v2',
   chat: 'mixology-chat-v1',
   volumeUnit: 'mixology-volume-unit-v1',
+  catalog: 'mixology-catalog-v1',
 } as const;
 
 const PERSONAL_KEYS: string[] = [STORAGE_KEYS.recipes, STORAGE_KEYS.pantry, STORAGE_KEYS.notebook];
@@ -74,6 +75,13 @@ export function isRecipe(value: unknown): value is Recipe {
 function isRecipes(value: unknown): value is Recipe[] {
   return Array.isArray(value) && value.length <= 10000 && value.every(isRecipe)
     && new Set(value.map((recipe) => recipe.id)).size === value.length;
+}
+/** A downloaded recipe list: same recipe checks as personal recipes, plus at least one recipe. */
+export function isCatalog(value: unknown): value is Catalog {
+  return record(value) && keys(value, ['app', 'schema', 'revision', 'updatedAt', 'recipes'])
+    && value.app === 'mixology-notebook' && value.schema === 1
+    && typeof value.revision === 'number' && Number.isInteger(value.revision) && value.revision > 0
+    && str(value.updatedAt, 40) && isRecipes(value.recipes) && value.recipes.length > 0;
 }
 function isApi(value: unknown): value is ApiSettings {
   return record(value) && keys(value, ['endpoint', 'apiKey', 'model'], ['lastTest'])
@@ -273,6 +281,28 @@ export function createStorage(provided?: StorageLike) {
           .map((item) => ({ ...item, content: item.content.slice(0, MAX_CHAT_CHARS) }));
         backend().setItem(STORAGE_KEYS.chat, JSON.stringify(kept));
       } catch { /* Keep chatting even when storage is full. */ }
+    },
+    /** The downloaded recipe list, only while it is newer than the one built into this app. */
+    getCatalog(builtInRevision: number): Catalog | null {
+      try {
+        const raw = backend().getItem(STORAGE_KEYS.catalog);
+        if (!raw || raw.length > MAX_FILE_SIZE) return null;
+        const parsed: unknown = JSON.parse(raw);
+        if (isCatalog(parsed) && parsed.revision > builtInRevision) return parsed;
+        // An app update brought the same or newer recipes; drop the stale copy.
+        backend().removeItem(STORAGE_KEYS.catalog);
+        return null;
+      } catch { return null; }
+    },
+    /** Not personal data: kept out of backups and snapshots, and can always be downloaded again. */
+    saveCatalog(catalog: Catalog): SaveResult {
+      if (!isCatalog(catalog)) return { ok: false, error: '酒单格式不正确，未保存。' };
+      try {
+        backend().setItem(STORAGE_KEYS.catalog, JSON.stringify(catalog));
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: `酒单保存失败：${message(error)}。请检查设备存储空间。` };
+      }
     },
     getVolumeUnit(): 'ml' | 'oz' {
       try { return backend().getItem(STORAGE_KEYS.volumeUnit) === 'oz' ? 'oz' : 'ml'; } catch { return 'ml'; }

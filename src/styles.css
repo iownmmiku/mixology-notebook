@@ -4732,6 +4732,52 @@ textarea::placeholder {
   font-size: 13px;
   color: var(--ink-soft);
 }
+/* updates: what the last check found, set as short printed lines */
+.update-panel .backup-actions {
+  grid-template-columns: auto;
+}
+.update-results {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.update-results:empty {
+  display: none;
+}
+.update-results li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.update-results b {
+  font-weight: 700;
+  letter-spacing: 2px;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+}
+.update-results .news {
+  color: var(--red);
+}
+.update-results .error span {
+  color: var(--ink-soft);
+  font-style: italic;
+}
+.update-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.update-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--red);
+  text-underline-offset: 3px;
+}
 
 /* barkeep */
 .connection-state {

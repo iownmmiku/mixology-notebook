@@ -25,6 +25,15 @@ export type Recipe = {
   sourceLabel?: string;
 };
 
+/** The recipe list published online, so new recipes can arrive without a new app. */
+export type Catalog = {
+  app: 'mixology-notebook';
+  schema: 1;
+  revision: number;
+  updatedAt: string;
+  recipes: Recipe[];
+};
+
 export type ApiSettings = {
   endpoint: string;
   apiKey: string;

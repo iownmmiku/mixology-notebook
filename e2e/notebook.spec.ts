@@ -582,3 +582,95 @@ test("an empty pantry on the home page points to the pantry", async ({ page }) =
   await page.getByRole("button", { name: /酒柜还是空的/ }).click();
   await expect(page.getByRole("heading", { name: /差一点就能调/ })).toBeVisible();
 });
+
+const CATALOG_URL =
+  "https://raw.githubusercontent.com/iownmmiku/mixology-notebook/main/catalog/recipes.json";
+const MIRROR_URL =
+  "https://cdn.jsdelivr.net/gh/iownmmiku/mixology-notebook@main/catalog/recipes.json";
+const RELEASE_URL =
+  "https://api.github.com/repos/iownmmiku/mixology-notebook/releases/latest";
+const cors = { "access-control-allow-origin": "*" };
+
+test("checking for updates brings in new recipes and points to a newer app", async ({
+  page,
+}) => {
+  const published = JSON.parse(
+    await readFile(new URL("../catalog/recipes.json", import.meta.url), "utf8"),
+  );
+  const extra = {
+    ...published.recipes[0],
+    id: "collected-e2e-new",
+    name: "测试新酒",
+    englishName: "Test Pour",
+  };
+  await page.route(CATALOG_URL, (route) =>
+    route.fulfill({
+      headers: cors,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ...published,
+        revision: published.revision + 1,
+        updatedAt: "2026-12-31",
+        recipes: [...published.recipes, extra],
+      }),
+    }),
+  );
+  await page.route(RELEASE_URL, (route) =>
+    route.fulfill({
+      headers: cors,
+      contentType: "application/json",
+      body: JSON.stringify({
+        tag_name: "v9.9.9",
+        html_url:
+          "https://github.com/iownmmiku/mixology-notebook/releases/tag/v9.9.9",
+        assets: [
+          {
+            name: "mixology-notebook-9.9.9.apk",
+            browser_download_url:
+              "https://github.com/iownmmiku/mixology-notebook/releases/download/v9.9.9/mixology-notebook-9.9.9.apk",
+          },
+        ],
+      }),
+    }),
+  );
+  await page.goto("/");
+  await navigate(page, "我的手册");
+  const panel = page.locator(".update-panel");
+  await expect(panel).toContainText(`酒单第 ${published.revision} 版`);
+  await panel.getByRole("button", { name: "检查更新" }).click();
+  await expect(panel).toContainText(
+    `已更新到第 ${published.revision + 1} 版：新增 1 款`,
+  );
+  await expect(panel).toContainText("发现新版本 9.9.9");
+  await expect(
+    panel.getByRole("link", { name: "下载安装包" }),
+  ).toHaveAttribute("href", /mixology-notebook-9\.9\.9\.apk$/);
+
+  await page.reload();
+  await navigate(page, "我的手册");
+  await expect(panel).toContainText(
+    `酒单第 ${published.revision + 1} 版（2026-12-31）`,
+  );
+  await navigate(page, "酒单");
+  await page.getByLabel("搜索配方", { exact: true }).fill("测试新酒");
+  await expect(
+    page.getByRole("button", { name: "查看测试新酒配方", exact: true }),
+  ).toBeVisible();
+});
+
+test("an update check without network says so and leaves the library alone", async ({
+  page,
+}) => {
+  for (const url of [CATALOG_URL, MIRROR_URL])
+    await page.route(url, (route) => route.abort("internetdisconnected"));
+  await page.route(RELEASE_URL, (route) =>
+    route.fulfill({ status: 403, headers: cors, body: "{}" }),
+  );
+  await page.goto("/");
+  await navigate(page, "我的手册");
+  const panel = page.locator(".update-panel");
+  await panel.getByRole("button", { name: "检查更新" }).click();
+  await expect(panel).toContainText("无法获取线上酒单");
+  await expect(panel).toContainText("查询太频繁");
+  await expect(panel).toContainText("共 331 款");
+});
