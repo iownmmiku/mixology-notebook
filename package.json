@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "test": "tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
+    "catalog": "tsx scripts/build-catalog.ts",
     "preview": "vite preview --host 0.0.0.0",
     "android:sync": "npm run build && cap sync android",
     "android:open": "cap open android"

@@ -2625,8 +2625,15 @@ textarea::placeholder {
 }
 
 /* ----- shell ----- */
+/* The page scrolls inside .main-content, not the document, so the paper is
+   printed on the scroller itself: the grain is attached "local" and travels
+   with the text, while the vignette stays put in the window. */
 .main-content {
-  background: transparent;
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(120% 90% at 50% 40%, transparent 60%, #8a6f4426 100%),
+    var(--grain);
+  background-attachment: scroll, local, local;
   scrollbar-color: #bfae8b transparent;
 }
 .sidebar {
@@ -3874,6 +3881,7 @@ textarea::placeholder {
 .sheet {
   background-color: var(--paper);
   background-image: var(--grain);
+  background-attachment: local;
   border: 1.5px solid var(--ink);
   box-shadow: 6px 6px 0 #221d17cc;
 }
@@ -4724,6 +4732,52 @@ textarea::placeholder {
   font-size: 13px;
   color: var(--ink-soft);
 }
+/* updates: what the last check found, set as short printed lines */
+.update-panel .backup-actions {
+  grid-template-columns: auto;
+}
+.update-results {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.update-results:empty {
+  display: none;
+}
+.update-results li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.update-results b {
+  font-weight: 700;
+  letter-spacing: 2px;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+}
+.update-results .news {
+  color: var(--red);
+}
+.update-results .error span {
+  color: var(--ink-soft);
+  font-style: italic;
+}
+.update-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.update-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--red);
+  text-underline-offset: 3px;
+}
 
 /* barkeep */
 .connection-state {
@@ -5091,4 +5145,8 @@ textarea::placeholder {
 }
 .chat-body {
   padding-right: 8px;
+  /* the chat log scrolls on its own; give it paper that scrolls along */
+  background-color: var(--paper);
+  background-image: var(--grain);
+  background-attachment: local;
 }

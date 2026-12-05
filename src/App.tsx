@@ -33,6 +33,7 @@ import {
   Pause,
   Play,
   Plus,
+  RefreshCw,
   RotateCcw,
   Search,
   Send,
@@ -45,7 +46,17 @@ import {
   X,
 } from "lucide-react";
 import { builtInRecipes, commonPantry, pantryGroups } from "./data/recipes";
+import { CATALOG_REVISION, CATALOG_UPDATED } from "./data/catalogInfo";
+import { version as APP_VERSION } from "../package.json";
 import { postChatCompletion, testConnection, type TestResult } from "./api";
+import {
+  catalogChanges,
+  compareVersions,
+  fetchCatalog,
+  fetchLatestRelease,
+  mergeCatalog,
+  type Release,
+} from "./updates";
 import {
   isAlcoholicIngredient,
   linkRecipes,
@@ -62,7 +73,7 @@ import { storage } from "./storage";
 import { exportBackupFile } from "./backupExport";
 import { useAndroidBack } from "./useAndroidBack";
 import { Markdown } from "./Markdown";
-import type { ApiSettings, ChatRecord, Ingredient, Recipe } from "./types";
+import type { ApiSettings, Catalog, ChatRecord, Ingredient, Recipe } from "./types";
 
 type Tab = "recipes" | "pantry" | "chat" | "profile";
 type Note = { rating: number; text: string };
@@ -161,15 +172,31 @@ function App() {
     return storage.getIssues();
   });
   const mainRef = useRef<HTMLElement>(null);
+  const [catalog, setCatalog] = useState<Catalog | null>(() =>
+    storage.getCatalog(CATALOG_REVISION),
+  );
+  const library = useMemo(
+    () => mergeCatalog(builtInRecipes, catalog),
+    [catalog],
+  );
   const recipes = useMemo(
     () => [
       ...customRecipes,
-      ...builtInRecipes.filter(
+      ...library.filter(
         (item) => !customRecipes.some((custom) => custom.id === item.id),
       ),
     ],
-    [customRecipes],
+    [customRecipes, library],
   );
+  const applyCatalog = (next: Catalog) => {
+    const result = storage.saveCatalog(next);
+    if (!result.ok) {
+      notify(result.error || "酒单保存失败");
+      return false;
+    }
+    setCatalog(next);
+    return true;
+  };
   const notify: Notify = (message, action) => setToast({ message, action });
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 });
@@ -225,7 +252,7 @@ function App() {
     notify("配方已保存");
   };
   const deleteRecipe = (recipe: Recipe) => {
-    const builtin = builtInRecipes.find((item) => item.id === recipe.id);
+    const builtin = library.find((item) => item.id === recipe.id);
     if (
       !window.confirm(
         builtin
@@ -373,6 +400,9 @@ function App() {
             onCreate={() => setEditing("new")}
             onImported={afterImport}
             notify={notify}
+            library={library}
+            catalog={catalog}
+            onCatalog={applyCatalog}
           />
         </div>
       </main>
@@ -412,6 +442,7 @@ function App() {
           }}
           onComplete={() => complete(selected)}
           isSaved={customRecipes.some((item) => item.id === selected.id)}
+          isLibrary={library.some((item) => item.id === selected.id)}
           onClose={() => setSelected(null)}
           onEdit={() => setEditing(selected)}
           onCopy={() =>
@@ -2082,6 +2113,9 @@ function Profile({
   onCreate,
   onImported,
   notify,
+  library,
+  catalog,
+  onCatalog,
 }: {
   recipes: Recipe[];
   customRecipes: Recipe[];
@@ -2091,6 +2125,9 @@ function Profile({
   onCreate: () => void;
   onImported: () => void;
   notify: (message: string) => void;
+  library: Recipe[];
+  catalog: Catalog | null;
+  onCatalog: (catalog: Catalog) => boolean;
 }) {
   const [view, setView] = useState<"收藏" | "我的配方" | "最近调制">("收藏");
   const [exporting, setExporting] = useState(false);
@@ -2341,8 +2378,131 @@ function Profile({
           />
         </div>
       </div>
+      <UpdatePanel library={library} catalog={catalog} onCatalog={onCatalog} />
       <PageFooter />
     </section>
+  );
+}
+type UpdateLine = { tone: "ok" | "news" | "error"; text: string };
+const reasonText = (reason: unknown) =>
+  reason instanceof Error ? reason.message : String(reason);
+/** Checks the online recipe list and the latest release. A newer list is applied
+ *  at once (personal recipes are untouched); a new app links to its installer. */
+function UpdatePanel({
+  library,
+  catalog,
+  onCatalog,
+}: {
+  library: Recipe[];
+  catalog: Catalog | null;
+  onCatalog: (catalog: Catalog) => boolean;
+}) {
+  const [checking, setChecking] = useState(false);
+  const [recipeLine, setRecipeLine] = useState<UpdateLine | null>(null);
+  const [appLine, setAppLine] = useState<UpdateLine | null>(null);
+  const [release, setRelease] = useState<Release | null>(null);
+  const revision = catalog?.revision ?? CATALOG_REVISION;
+  const updatedAt = catalog?.updatedAt ?? CATALOG_UPDATED;
+  const check = async () => {
+    if (checking) return;
+    setChecking(true);
+    const [remote, latest] = await Promise.allSettled([
+      fetchCatalog(),
+      fetchLatestRelease(),
+    ]);
+    if (remote.status === "rejected") {
+      setRecipeLine({ tone: "error", text: reasonText(remote.reason) });
+    } else if (remote.value.revision <= revision) {
+      setRecipeLine({
+        tone: "ok",
+        text: `已是最新：第 ${revision} 版，共 ${library.length} 款`,
+      });
+    } else {
+      const { added, revised } = catalogChanges(
+        library,
+        mergeCatalog(builtInRecipes, remote.value),
+      );
+      const counts = [
+        added ? `新增 ${added} 款` : "",
+        revised ? `修订 ${revised} 款` : "",
+      ].filter(Boolean);
+      setRecipeLine(
+        onCatalog(remote.value)
+          ? {
+              tone: "news",
+              text: `已更新到第 ${remote.value.revision} 版：${counts.join("，") || "内容有调整"}`,
+            }
+          : { tone: "error", text: "新酒单保存失败，请检查设备存储空间" },
+      );
+    }
+    if (latest.status === "rejected") {
+      setRelease(null);
+      setAppLine({ tone: "error", text: reasonText(latest.reason) });
+    } else if (compareVersions(latest.value.version, APP_VERSION) > 0) {
+      setRelease(latest.value);
+      setAppLine({ tone: "news", text: `发现新版本 ${latest.value.version}` });
+    } else {
+      setRelease(null);
+      setAppLine({ tone: "ok", text: `已是最新版本 ${APP_VERSION}` });
+    }
+    setChecking(false);
+  };
+  return (
+    <div className="backup-panel update-panel">
+      <div>
+        <span className="small-label">FRESH FROM THE PRESS</span>
+        <h2>酒单与软件更新</h2>
+        <p>
+          软件 {APP_VERSION} · 酒单第 {revision} 版（{updatedAt}），共{" "}
+          {library.length} 款。
+          <br />
+          新配方从线上酒单直接获取，不用重装；新版软件需下载安装包覆盖安装。
+        </p>
+        <ul className="update-results" aria-live="polite">
+          {recipeLine && (
+            <li className={recipeLine.tone}>
+              <b>酒单</b>
+              <span>{recipeLine.text}</span>
+            </li>
+          )}
+          {appLine && (
+            <li className={appLine.tone}>
+              <b>软件</b>
+              <span>{appLine.text}</span>
+              {release && (
+                <span className="update-links">
+                  {release.apkUrl && (
+                    <a href={release.apkUrl} target="_blank" rel="noreferrer">
+                      <ArrowDownToLine size={15} />
+                      下载安装包
+                    </a>
+                  )}
+                  <a href={release.url} target="_blank" rel="noreferrer">
+                    <ExternalLink size={15} />
+                    更新说明
+                  </a>
+                </span>
+              )}
+            </li>
+          )}
+        </ul>
+      </div>
+      <div className="backup-actions">
+        <button
+          className="button outline"
+          disabled={checking}
+          aria-busy={checking}
+          onClick={() => void check()}
+        >
+          {checking ? (
+            <LoaderCircle className="spin" size={17} />
+          ) : (
+            <RefreshCw size={17} />
+          )}
+          {checking ? "正在检查" : "检查更新"}
+        </button>
+      </div>
+    </div>
   );
 }
 function Dialog({
@@ -2421,6 +2581,7 @@ function RecipeDetail({
   onSaveNote,
   onComplete,
   isSaved,
+  isLibrary,
   onClose,
   onEdit,
   onCopy,
@@ -2434,6 +2595,8 @@ function RecipeDetail({
   onSaveNote: (value: Note) => boolean;
   onComplete: () => boolean;
   isSaved: boolean;
+  /** Whether the recipe is in the library, so deleting a saved copy restores it. */
+  isLibrary: boolean;
   onClose: () => void;
   onEdit: () => void;
   onCopy: () => void;
@@ -2845,7 +3008,7 @@ function RecipeDetail({
         {isSaved && (
           <button className="delete-button" onClick={onDelete}>
             <Trash2 size={15} />
-            {builtInRecipes.some((item) => item.id === recipe.id)
+            {isLibrary
               ? "撤销我的修改，恢复原配方"
               : "删除个人配方"}
           </button>
