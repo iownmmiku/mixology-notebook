@@ -1,4 +1,5 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { desktopBridge } from './desktop';
 import type { ApiSettings, ChatMessage } from './types';
 
 export type TestResult = { ok: boolean; detail: string };
@@ -90,6 +91,21 @@ async function rawPost(input: ApiSettings, messages: ApiMessage[], signal?: Abor
       controller.signal.addEventListener('abort', rejectAborted, { once: true });
     });
     const request = (async (): Promise<ApiResponse> => {
+      const desktop = desktopBridge();
+      if (desktop) {
+        // The desktop app asks its main process, which has no CORS limits. Like
+        // CapacitorHttp it cannot be cancelled; its own timeout ends the request.
+        const response = await desktop.request({
+          url: settings.endpoint, method: 'POST', headers, body: JSON.stringify(body),
+          timeoutMs: REQUEST_TIMEOUT_MS, redirect: 'error',
+        });
+        if (!response.ok) {
+          throw response.error === 'timeout' ? new Error('接口响应超时，请检查网络或稍后重试') : new TypeError(response.error);
+        }
+        let data: unknown = {};
+        try { data = JSON.parse(response.body); } catch { /* same as the browser path */ }
+        return { status: response.status, data };
+      }
       if (Capacitor.isNativePlatform()) {
         // CapacitorHttp cannot cancel a native request. The race ignores its late
         // response; bounded native timeouts still stop the underlying connection.

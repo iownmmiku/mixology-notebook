@@ -30,3 +30,6 @@ Thumbs.db
 /test-results/
 /playwright-report/
 /qa/
+
+# desktop installers
+/release/

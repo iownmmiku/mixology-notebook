@@ -1,6 +1,6 @@
 # 调酒手册 · Mixology Notebook
 
-一个离线优先的个人调酒手册，支持 Android 与响应式浏览器界面。1.5 版把整套界面改成印刷酒单风格，并随应用打包字体，1.5.1 把内置配方增至 331 款；1.4 版重做了配方库、酒柜、调酒师和个人手册。升级保留原有个人配方及酒柜数据。
+一个离线优先的个人调酒手册，支持 Android、Windows 电脑版与响应式浏览器界面。1.5 版把整套界面改成印刷酒单风格，并随应用打包字体，1.5.1 把内置配方增至 331 款；1.4 版重做了配方库、酒柜、调酒师和个人手册。升级保留原有个人配方及酒柜数据。
 
 ## 日常使用
 
@@ -73,6 +73,17 @@ keyPassword=your-key-password
 
 升级已有安装时必须使用相同签名，并提高 `versionCode`。切换签名前先导出备份。
 
+## Windows 电脑版
+
+电脑版用 Electron 装着同一套界面（`electron/`），数据存在本机用户目录，与手机版互不影响，可用备份文件互相迁移。调酒师接口和更新检查由主进程发出请求，不受浏览器跨域限制，并沿用系统代理；配方原文、更新说明和安装包链接在默认浏览器打开。
+
+```bash
+npm run desktop                  # 构建后直接打开电脑版
+npm run desktop:dist             # 打包安装程序到 release/mixology-notebook-setup-<版本>.exe
+```
+
+安装程序未做代码签名，首次运行时 Windows 可能提示“未知发布者”。发布新版时把安装程序和 APK 一起附到 GitHub 发行版，电脑版“检查更新”会找 `.exe` 附件，手机版找 `.apk`。图标是 `build/icon.png`，由 `node scripts/make-desktop-icon.mjs` 生成。
+
 ## 持续集成与发布
 
 Pull Request、推送 `main` 和手动运行会执行回归测试、生产构建、浏览器流程验证与 APK 构建。推送 `v*` 标签时，必须配置全部四个签名 Secret：`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`。标签发布只上传正式签名的 release APK；缺少签名配置或 release 产物会失败，不会退回发布 debug APK。
@@ -86,13 +97,16 @@ src/domain.ts     原料规范化、匹配、推荐与配方检索
 src/storage.ts    校验、持久化、备份与恢复
 src/backupExport.ts 浏览器下载与原生文件分享
 src/updates.ts    线上酒单与新版本检查
+src/desktop.ts    电脑版网络请求桥
 src/api.ts        请求预算、取消、超时与错误处理
 src/data/         内置配方
 catalog/          线上酒单（npm run catalog 生成）
-scripts/          生成线上酒单的脚本
+scripts/          生成线上酒单与电脑版图标的脚本
 tests/            核心逻辑回归
 e2e/              浏览器流程回归
 android/          Capacitor Android 工程
+electron/         Windows 电脑版主进程与预加载脚本
+build/            电脑版图标
 ```
 
 配方仅供学习交流，请根据个人情况调整饮用量。代码采用 [MIT](./LICENSE) 协议。

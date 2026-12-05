@@ -49,6 +49,7 @@ import { builtInRecipes, commonPantry, pantryGroups } from "./data/recipes";
 import { CATALOG_REVISION, CATALOG_UPDATED } from "./data/catalogInfo";
 import { version as APP_VERSION } from "../package.json";
 import { postChatCompletion, testConnection, type TestResult } from "./api";
+import { desktopBridge } from "./desktop";
 import {
   catalogChanges,
   compareVersions,
@@ -2408,7 +2409,7 @@ function UpdatePanel({
     setChecking(true);
     const [remote, latest] = await Promise.allSettled([
       fetchCatalog(),
-      fetchLatestRelease(),
+      fetchLatestRelease(desktopBridge() ? "exe" : "apk"),
     ]);
     if (remote.status === "rejected") {
       setRecipeLine({ tone: "error", text: reasonText(remote.reason) });
@@ -2471,8 +2472,12 @@ function UpdatePanel({
               <span>{appLine.text}</span>
               {release && (
                 <span className="update-links">
-                  {release.apkUrl && (
-                    <a href={release.apkUrl} target="_blank" rel="noreferrer">
+                  {release.installerUrl && (
+                    <a
+                      href={release.installerUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
                       <ArrowDownToLine size={15} />
                       下载安装包
                     </a>

@@ -1,4 +1,5 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { desktopBridge } from './desktop';
 import { isCatalog } from './storage';
 import type { Catalog, Recipe } from './types';
 
@@ -12,7 +13,9 @@ export const LATEST_RELEASE_API = `https://api.github.com/repos/${REPO}/releases
 const TIMEOUT_MS = 15000;
 const MAX_CHARS = 5 * 1024 * 1024;
 
-export type Release = { version: string; url: string; apkUrl?: string; notes: string };
+/** Which installer to offer: the Android APK or the Windows setup program. */
+export type InstallerKind = 'apk' | 'exe';
+export type Release = { version: string; url: string; installerUrl?: string; notes: string };
 
 class HttpError extends Error {
   constructor(readonly status: number) { super(`HTTP ${status}`); }
@@ -27,8 +30,17 @@ function parse(text: string): unknown {
   return JSON.parse(text);
 }
 
-/** GET a JSON document; Android goes through CapacitorHttp like the bartender does. */
+/** GET a JSON document; Android and the desktop app make the request natively, like the bartender does. */
 async function getJson(url: string, accept = 'application/json'): Promise<unknown> {
+  const desktop = desktopBridge();
+  if (desktop) {
+    const response = await desktop.request({
+      url, method: 'GET', headers: { Accept: accept }, timeoutMs: TIMEOUT_MS, redirect: 'follow',
+    });
+    if (!response.ok) throw new Error(response.error === 'timeout' ? '连接超时' : '网络连接失败');
+    if (response.status < 200 || response.status >= 300) throw new HttpError(response.status);
+    return parse(response.body);
+  }
   if (Capacitor.isNativePlatform()) {
     const response = await CapacitorHttp.get({
       url, headers: { Accept: accept }, responseType: 'text',
@@ -74,7 +86,7 @@ export async function fetchCatalog(sources = CATALOG_SOURCES): Promise<Catalog> 
   throw formatError ?? new Error('无法获取线上酒单，请检查网络后重试');
 }
 
-export async function fetchLatestRelease(): Promise<Release> {
+export async function fetchLatestRelease(installer: InstallerKind = 'apk'): Promise<Release> {
   let data: unknown;
   try {
     data = await getJson(LATEST_RELEASE_API, 'application/vnd.github+json');
@@ -91,14 +103,15 @@ export async function fetchLatestRelease(): Promise<Release> {
     || !/^v?\d+(\.\d+)*/.test(data.tag_name)) {
     throw new Error('发行版信息格式不正确');
   }
-  const apk = Array.isArray(data.assets)
-    ? data.assets.find((asset): asset is { name: string; browser_download_url: string } => record(asset)
-      && typeof asset.name === 'string' && asset.name.endsWith('.apk') && githubUrl(asset.browser_download_url))
+  const asset = Array.isArray(data.assets)
+    ? data.assets.find((item): item is { name: string; browser_download_url: string } => record(item)
+      && typeof item.name === 'string' && item.name.toLowerCase().endsWith(`.${installer}`)
+      && githubUrl(item.browser_download_url))
     : undefined;
   return {
     version: data.tag_name.replace(/^v/, ''),
     url: data.html_url,
-    apkUrl: apk?.browser_download_url,
+    installerUrl: asset?.browser_download_url,
     notes: typeof data.body === 'string' ? data.body.slice(0, 4000) : '',
   };
 }
