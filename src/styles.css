@@ -2625,8 +2625,15 @@ textarea::placeholder {
 }
 
 /* ----- shell ----- */
+/* The page scrolls inside .main-content, not the document, so the paper is
+   printed on the scroller itself: the grain is attached "local" and travels
+   with the text, while the vignette stays put in the window. */
 .main-content {
-  background: transparent;
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(120% 90% at 50% 40%, transparent 60%, #8a6f4426 100%),
+    var(--grain);
+  background-attachment: scroll, local, local;
   scrollbar-color: #bfae8b transparent;
 }
 .sidebar {
@@ -3874,6 +3881,7 @@ textarea::placeholder {
 .sheet {
   background-color: var(--paper);
   background-image: var(--grain);
+  background-attachment: local;
   border: 1.5px solid var(--ink);
   box-shadow: 6px 6px 0 #221d17cc;
 }
@@ -5091,4 +5099,8 @@ textarea::placeholder {
 }
 .chat-body {
   padding-right: 8px;
+  /* the chat log scrolls on its own; give it paper that scrolls along */
+  background-color: var(--paper);
+  background-image: var(--grain);
+  background-attachment: local;
 }
