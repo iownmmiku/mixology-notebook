@@ -9,8 +9,8 @@
 - **我的酒柜**：按类别点选常用原料，或输入任意材料；识别常见别名和原料类别，整颗柠檬、青柠可当作对应果汁。笼统写的烈酒（如“朗姆酒”）会提示选具体种类及能多调几杯。移除原料后可在提示条里撤销。计算完整匹配与缺少材料，并查看补买一种材料能解锁哪些配方。
 - **制作与记录**：缩放份量，ml / oz 切换（按 1 oz≈30 ml），逐步勾选制作步骤，使用计时器，记录评分、口味笔记和最近调制的配方。
 - **个人配方**：复制内置配方后调整，或从零建立自己的配方；保存失败会明确提示。
-- **调酒师**：未配置接口时使用本地推荐；先遵守无酒精与排除原料条件（装饰也计入，适合过敏场景），再匹配风味、季节与场合，并理解“别太烈”“别太甜”这类程度说法。联网模式使用 OpenAI Chat Completions 兼容接口，提供商可自定义；回复按 Markdown 显示，提到的库内配方会附上卡片。对话记录保存在本机，不进入备份。
-- **酒单与软件更新**：在“我的手册”点“检查更新”。新配方和配方修订从线上酒单获取，不用重装应用，个人配方和笔记不受影响；线上酒单先从 GitHub 读取，读不到时改用 jsDelivr 镜像，下载的酒单不进入备份，之后安装的新版应用自带同样或更新的酒单时会自动换回内置版本。软件新版本从 GitHub 发行版查询，有新版时给出安装包下载链接和更新说明。
+- **调酒师**：未配置接口时使用本地推荐；先遵守无酒精与排除原料条件（装饰也计入，适合过敏场景），再匹配风味、季节与场合，并理解“别太烈”“别太甜”这类程度说法。联网模式使用 OpenAI Chat Completions 兼容接口，提供商可自定义；电脑版和浏览器边生成边显示回复（接口不支持流式时自动整段返回），Android 等整段回复；回复按 Markdown 显示，提到的库内配方会附上卡片。对话记录保存在本机，不进入备份。
+- **酒单与软件更新**：在“我的手册”点“检查更新”。新配方和配方修订从线上酒单获取，不用重装应用，个人配方和笔记不受影响；线上酒单先从 GitHub 读取，读不到时改用 jsDelivr 镜像，下载的酒单不进入备份，之后安装的新版应用自带同样或更新的酒单时会自动换回内置版本。软件新版本从 GitHub 发行版查询，有新版时给出安装包下载链接和更新说明。每天第一次打开应用时会在后台自动检查一次：有新酒单直接换上，有新版本弹出提示；检查失败不打扰，下次打开再试。
 - **备份与恢复**：在个人手册中导出或导入 JSON 备份。导入前的数据单独保留，可随时“撤销上次导入”；“撤销最近一次修改”回到最近一次保存前的状态。浏览器直接下载，Android 通过系统分享面板保存或发送文件。备份包含个人配方、酒柜、收藏和记录，**不包含 API 密钥**。
 
 ## 数据与配方说明
@@ -21,7 +21,7 @@
 
 配方由公开资料整理，部分为家用调整版本。本轮核对了 Hanky Panky 与 Singapore Sling 的当前 IBA 配方，并修正了若干水果材料的单位。带来源链接的配方可打开原文核对；没有来源链接的条目不代表已逐项核验当前官方版本。材料别名、类别包含和替代关系不同，例如通用“威士忌”可由具体威士忌满足，但不同樱桃利口酒不会一律互换。
 
-API 密钥仍存放在本设备的 localStorage，未使用 Android Keystore；请使用专用于此应用的密钥。切换提供商会清空旧密钥，导出备份会排除密钥。浏览器直连接口仍取决于提供商的 CORS 支持；Android 使用 CapacitorHttp。HTTPS 为默认要求，本机 localhost 调试接口允许 HTTP。取消原生请求会停止等待并忽略晚到的回复，底层连接由超时结束。
+API 密钥在 Android 上用 Android Keystore 加密保存，在电脑版用 Windows 的用户加密（Electron safeStorage）保存在应用数据目录，本机设置里只留一个标记；旧版本存在 localStorage 里的密钥会在启动时自动迁移，迁移不成功则原样保留。浏览器版没有系统加密存储，密钥仍在 localStorage。备份恢复到另一台设备时密钥无法解密，需要重新填写。请使用专用于此应用的密钥。切换提供商会清空旧密钥，导出备份会排除密钥。浏览器直连接口仍取决于提供商的 CORS 支持；Android 使用 CapacitorHttp。HTTPS 为默认要求，本机 localhost 调试接口允许 HTTP。取消原生请求会停止等待并忽略晚到的回复，底层连接由超时结束。
 
 ## 开发与验证
 
@@ -73,16 +73,25 @@ keyPassword=your-key-password
 
 升级已有安装时必须使用相同签名，并提高 `versionCode`。切换签名前先导出备份。
 
+### 一键打包发版文件
+
+```bash
+npm run release                  # 构建网页、签名 APK、Windows 安装程序，汇总到 release/
+npm run release -- --android     # 只打 APK；--desktop 只打安装程序；--offline 让 Gradle 离线构建
+```
+
+脚本先核对 `package.json` 与 `android/app/build.gradle` 的版本号是否一致（不会替你改），再依次构建、`cap sync`（只改了换行的生成文件会还原）、`assembleRelease`、用 apksigner 校验签名，最后把 `mixology-notebook-<版本>.apk`、`mixology-notebook-setup-<版本>.exe` 和 `SHA256SUMS-<版本>.txt` 放在 `release/`。需要 `JAVA_HOME`（Java 21）和 `android/keystore.properties`；设置 `GRADLE` 可改用本机已有的 Gradle 代替 wrapper。不打标签、不上传。
+
 ## Windows 电脑版
 
-电脑版用 Electron 装着同一套界面（`electron/`），数据存在本机用户目录，与手机版互不影响，可用备份文件互相迁移。调酒师接口和更新检查由主进程发出请求，不受浏览器跨域限制，并沿用系统代理；配方原文、更新说明和安装包链接在默认浏览器打开。
+电脑版用 Electron 装着同一套界面（`electron/`），数据存在本机用户目录，与手机版互不影响，可用备份文件互相迁移。调酒师接口和更新检查由主进程发出请求，不受浏览器跨域限制，并沿用系统代理；配方原文、更新说明和安装包链接在默认浏览器打开。窗口大小、位置、是否最大化和页面缩放会记住；用 Ctrl + = / Ctrl + -（或 Ctrl + 滚轮）缩放，Ctrl + 0 还原。
 
 ```bash
 npm run desktop                  # 构建后直接打开电脑版
 npm run desktop:dist             # 打包安装程序到 release/mixology-notebook-setup-<版本>.exe
 ```
 
-安装程序未做代码签名，首次运行时 Windows 可能提示“未知发布者”。发布新版时把安装程序和 APK 一起附到 GitHub 发行版，电脑版“检查更新”会找 `.exe` 附件，手机版找 `.apk`。图标是 `build/icon.png`，由 `node scripts/make-desktop-icon.mjs` 生成。
+安装程序未做代码签名，首次运行时 Windows 可能提示“未知发布者”。发布新版时把安装程序和 APK 一起附到 GitHub 发行版，电脑版“检查更新”会找 `.exe` 附件，手机版找 `.apk`。图标是 `build/icon.png`；它和安卓的启动图标、启动画面都由 `node scripts/make-icons.mjs` 生成（朱红方印、纸色底）。
 
 ## 持续集成与发布
 
@@ -91,20 +100,24 @@ Pull Request、推送 `main` 和手动运行会执行回归测试、生产构建
 ## 技术结构
 
 ```text
-src/App.tsx       页面与交互
+src/App.tsx       应用外壳：导航、全局状态、提示、每日自动检查
+src/screens/      各页面：配方库、酒柜、调酒师、手册、配方详情与编辑、接口设置
+src/ui/           共用组件与酒杯插画
 src/styles.css    响应式界面
+src/grain.ts      把纸张底纹烘焙成位图，减轻滚动时的绘制负担
 src/domain.ts     原料规范化、匹配、推荐与配方检索
 src/storage.ts    校验、持久化、备份与恢复
 src/backupExport.ts 浏览器下载与原生文件分享
 src/updates.ts    线上酒单与新版本检查
-src/desktop.ts    电脑版网络请求桥
-src/api.ts        请求预算、取消、超时与错误处理
+src/desktop.ts    电脑版网络请求与密钥存储桥
+src/keyVault.ts   API 密钥的系统加密存储与迁移
+src/api.ts        请求预算、流式回复、取消、超时与错误处理
 src/data/         内置配方
 catalog/          线上酒单（npm run catalog 生成）
-scripts/          生成线上酒单与电脑版图标的脚本
+scripts/          生成线上酒单、图标与启动画面，一键打包发版文件
 tests/            核心逻辑回归
 e2e/              浏览器流程回归
-android/          Capacitor Android 工程
+android/          Capacitor Android 工程（含 Keystore 密钥插件 SecureKeyPlugin）
 electron/         Windows 电脑版主进程与预加载脚本
 build/            电脑版图标
 ```

@@ -15,7 +15,8 @@
     "android:sync": "npm run build && cap sync android",
     "android:open": "cap open android",
     "desktop": "npm run build && electron .",
-    "desktop:dist": "npm run build && electron-builder --win nsis"
+    "desktop:dist": "npm run build && electron-builder --win nsis",
+    "release": "node scripts/release.mjs"
   },
   "dependencies": {
     "@capacitor/app": "^7.1.2",

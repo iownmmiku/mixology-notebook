@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Paper, the same colour as the page background. -->
+    <color name="paper">#EFE5CF</color>
+</resources>

@@ -8,7 +8,7 @@ import type { DesktopRequest, DesktopResponse } from '../src/desktop';
 import type { Catalog, Recipe } from '../src/types';
 import {
   CATALOG_SOURCES, LATEST_RELEASE_API, catalogChanges, compareVersions, fetchCatalog,
-  fetchLatestRelease, mergeCatalog, parseCatalog,
+  fetchLatestRelease, mergeCatalog, parseCatalog, updateCheckDue,
 } from '../src/updates';
 
 class FakeStorage {
@@ -151,4 +151,21 @@ test('versions compare part by part', () => {
   assert.ok(compareVersions('v1.5.2', '1.5.1') > 0);
   assert.equal(compareVersions('1.5', '1.5.0'), 0);
   assert.ok(compareVersions('1.5.1', '1.6.0') < 0);
+});
+
+test('the automatic check runs once a day and remembers when it reached a server', () => {
+  const day = 24 * 60 * 60 * 1000;
+  const now = Date.parse('2026-12-06T09:00:00Z');
+  assert.equal(updateCheckDue(0, now), true);
+  assert.equal(updateCheckDue(now - day + 60_000, now), false);
+  assert.equal(updateCheckDue(now - day, now), true);
+  assert.equal(updateCheckDue(now + 60_000, now), true, 'the clock went back');
+
+  const backend = new FakeStorage();
+  const storage = createStorage(backend);
+  assert.equal(storage.getLastUpdateCheck(), 0);
+  storage.saveLastUpdateCheck(now);
+  assert.equal(storage.getLastUpdateCheck(), now);
+  backend.setItem(STORAGE_KEYS.updateCheck, 'soon');
+  assert.equal(storage.getLastUpdateCheck(), 0);
 });

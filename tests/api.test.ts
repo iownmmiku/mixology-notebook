@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   budgetHistory, MAX_HISTORY_CHARS, MAX_HISTORY_MESSAGES, MAX_RECIPE_CONTEXT_CHARS,
-  postChatCompletion, testConnection, validateApiSettings,
+  createStreamReader, postChatCompletion, testConnection, validateApiSettings,
 } from '../src/api';
 import type { ApiSettings, ChatMessage } from '../src/types';
 
@@ -140,6 +140,103 @@ test('the desktop app sends chat through its main process with redirects refused
       body: sent[0].body, auth: 'Bearer test-only-key',
     });
     assert.equal(JSON.parse(sent[0].body!).model, 'test-model');
+  } finally {
+    delete (globalThis as { desktop?: unknown }).desktop;
+  }
+});
+
+const sse = (...events: unknown[]) =>
+  events.map((event) => `data: ${typeof event === 'string' ? event : JSON.stringify(event)}\n\n`).join('');
+const piece = (content: string) => ({ choices: [{ delta: { content } }] });
+
+test('the stream reader joins delta pieces across chunk boundaries', () => {
+  const seen: string[] = [];
+  const reader = createStreamReader((text) => seen.push(text));
+  const body = `: keep-alive\r\n\r\n${sse(piece('试试'), { choices: [{ delta: { role: 'assistant' } }] }, piece('**内格罗尼**'))}data: ${JSON.stringify(piece('。'))}`;
+  for (let at = 0; at < body.length; at += 7) reader.push(body.slice(at, at + 7));
+  assert.deepEqual(seen, ['试试', '试试**内格罗尼**']);
+  reader.end();
+  assert.equal(reader.text, '试试**内格罗尼**。');
+  assert.deepEqual(seen.at(-1), '试试**内格罗尼**。');
+  reader.push(sse('[DONE]', 'not json'));
+  assert.equal(reader.text, '试试**内格罗尼**。');
+  assert.equal(reader.error, undefined);
+});
+
+test('web chat streams the reply and reports the text so far', async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const chunks = [sse(piece('第一句。')), sse(piece('第二句。'), '[DONE]')];
+  await withFetch(async (_url, options) => {
+    bodies.push(JSON.parse(String(options?.body)));
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk));
+        controller.close();
+      },
+    });
+    return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream; charset=utf-8' } });
+  }, async () => {
+    const seen: string[] = [];
+    assert.equal(await postChatCompletion(settings, messages, [], '', undefined, (text) => seen.push(text)), '第一句。第二句。');
+    assert.deepEqual(seen, ['第一句。', '第一句。第二句。']);
+    assert.equal(bodies[0].stream, true);
+    // Without a listener (and for the connection test) the request does not stream.
+    await testConnection(settings).catch(() => undefined);
+    assert.equal(bodies[1].stream, undefined);
+  });
+});
+
+test('a provider that ignores or mislabels streaming still works', async () => {
+  const replies = [
+    new Response(JSON.stringify({ choices: [{ message: { content: '整段回复' } }] }), { status: 200, headers: { 'content-type': 'application/json' } }),
+    new Response(sse(piece('标错'), piece('类型')), { status: 200, headers: { 'content-type': 'application/json' } }),
+    new Response(sse('[DONE]'), { status: 200, headers: { 'content-type': 'text/event-stream' } }),
+    new Response(sse(piece('半句'), { error: { message: 'quota gone for test-only-key', code: 'insufficient_quota' } }), { status: 200, headers: { 'content-type': 'text/event-stream' } }),
+    new Response(JSON.stringify({ error: { message: 'bad key' } }), { status: 401, headers: { 'content-type': 'application/json' } }),
+  ];
+  await withFetch(async () => replies.shift()!, async () => {
+    const onText = () => undefined;
+    assert.equal(await postChatCompletion(settings, messages, [], '', undefined, onText), '整段回复');
+    assert.equal(await postChatCompletion(settings, messages, [], '', undefined, onText), '标错类型');
+    await assert.rejects(postChatCompletion(settings, messages, [], '', undefined, onText), /空回复/);
+    await assert.rejects(postChatCompletion(settings, messages, [], '', undefined, onText), (error: unknown) => {
+      assert.match(String(error), /余额或额度不足/);
+      assert.doesNotMatch(String(error), /test-only-key|HTTP 0/);
+      return true;
+    });
+    await assert.rejects(postChatCompletion(settings, messages, [], '', undefined, onText), /HTTP 401/);
+  });
+});
+
+test('the desktop app streams through its main process and can stop it', async () => {
+  const cancelled: string[] = [];
+  let release: (() => void) | undefined;
+  (globalThis as { desktop?: unknown }).desktop = {
+    request: async () => assert.fail('a streamed chat should not use request'),
+    stream: (options: { body?: string }, onChunk: (text: string) => void) => {
+      const prompt = JSON.parse(options.body!).messages.at(-1).content as string;
+      if (prompt === '停下') {
+        const done = new Promise((resolve) => { release = () => resolve({ ok: false, error: 'aborted' }); });
+        return { done, cancel: () => { cancelled.push(prompt); release?.(); } };
+      }
+      assert.equal(JSON.parse(options.body!).stream, true);
+      onChunk(sse(piece('桌面')).slice(0, 10));
+      onChunk(sse(piece('桌面')).slice(10));
+      onChunk(sse(piece('流式')));
+      return { done: Promise.resolve({ ok: true, status: 200 }), cancel: () => cancelled.push(prompt) };
+    },
+  };
+  try {
+    await withFetch((async () => { throw new Error('the page should not fetch'); }) as typeof fetch, async () => {
+      const seen: string[] = [];
+      assert.equal(await postChatCompletion(settings, messages, [], '', undefined, (text) => seen.push(text)), '桌面流式');
+      assert.deepEqual(seen, ['桌面', '桌面流式']);
+      const controller = new AbortController();
+      const pending = postChatCompletion(settings, [{ role: 'user', content: '停下' }], [], '', controller.signal, () => undefined);
+      controller.abort();
+      await assert.rejects(pending, (error: unknown) => error instanceof Error && error.name === 'AbortError');
+      assert.deepEqual(cancelled, ['停下']);
+    });
   } finally {
     delete (globalThis as { desktop?: unknown }).desktop;
   }
