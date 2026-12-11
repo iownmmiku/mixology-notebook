@@ -1,7 +1,7 @@
 {
   "name": "mixology-notebook",
   "private": true,
-  "version": "1.5.1",
+  "version": "1.6.0",
   "type": "module",
   "description": "离线调酒手册：配方库、酒柜匹配与 AI 调酒师",
   "main": "electron/main.cjs",
