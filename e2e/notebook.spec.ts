@@ -844,6 +844,25 @@ test("guided countdown pauses and resets on the next step", async ({page}) => {
   await expect(timer).toContainText("00:00");
 });
 
+test("opening guided mode without doing a step leaves nothing to resume", async ({ page }) => {
+  await page.goto("/");
+  async function open() {
+    await page.getByLabel("搜索配方", { exact: true }).fill("曼哈顿");
+    await page.getByLabel("查看曼哈顿配方", { exact: true }).click();
+  }
+  await open();
+  await page.getByText("开始调制").click();
+  await page.getByRole("button", { name: /返回阅读模式/ }).click();
+  await page.reload();
+  await open();
+  await expect(page.locator(".make-button")).toContainText("开始调制");
+  await page.getByText("开始调制").click();
+  await page.getByText("下一步", { exact: true }).click();
+  await page.reload();
+  await open();
+  await expect(page.locator(".make-button")).toContainText("继续调制");
+});
+
 test("online cards exclude a drink named in a warning", async ({ page }) => {
   const endpoint = "https://example.test/v1/chat/completions";
   await seed(page, {
