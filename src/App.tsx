@@ -23,6 +23,7 @@ import { Bartender } from "./screens/Bartender";
 import { Profile } from "./screens/Profile";
 import { RecipeDetail } from "./screens/RecipeDetail";
 import { RecipeEditor } from "./screens/RecipeEditor";
+import { THEME_COPY, useTheme } from "./theme";
 
 type Tab = "recipes" | "pantry" | "chat" | "profile";
 const tabs: {
@@ -41,6 +42,7 @@ const tabs: {
 function App() {
   const [tab, setTab] = useState<Tab>("recipes");
   useAndroidBack(tab, () => setTab("recipes"));
+  const copy = THEME_COPY[useTheme()];
   const [customRecipes, setCustomRecipes] = useState<Recipe[]>(
     storage.getRecipes,
   );
@@ -257,7 +259,7 @@ function App() {
         >
           <small className="brand-kicker">the mixology notebook</small>
           <strong className="misprint" data-text="调酒手册">调酒手册</strong>
-          <small className="brand-sub">私人酒吧 · 自用本</small>
+          <small className="brand-sub">{copy.brandSub}</small>
         </a>
         <p className="sidebar-label">contents · 目录</p>
         <nav aria-label="主导航" className="desktop-nav">
@@ -283,9 +285,9 @@ function App() {
             <use href="#reg" />
           </svg>
           <p>
-            慢慢探索，认真记录，
+            {copy.motto[0]}
             <br />
-            找到属于你的那一杯。
+            {copy.motto[1]}
           </p>
           <span className="sidebar-edition">private edition</span>
         </div>

@@ -11,6 +11,37 @@
   --line: #cfc1a1;
   --surface: var(--paper-light);
   --orange: var(--red);
+  --rule-a03: #2a241d08;
+  --rule-a05: #2a241d0d;
+  --rule-a06: #2a241d10;
+  --rule-a22: #2a241d38;
+  --rule-a25: #2a241d40;
+  --rule-a33: #2a241d55;
+  --scrim: #221d1773;
+  --shadow-ink: #221d17cc;
+  --shadow-ink-soft: #221d17aa;
+  --ink-faint-a27: #93856b45;
+  --ink-faint-a12: #93856b20;
+  --selection: #c63d2840;
+  --red-tint: #c63d2810;
+  --vignette: #8a6f4426;
+  --hover-wash: #00000006;
+  --paper-sheet-glass: #f1e8d3f5;
+  --paper-shade: #e8dcc0;
+  --line-strong: #bfae8b;
+  --ink-faint: #93856b;
+  --paper-deep: #dacca9;
+  --ink-dim: #6a5e4c;
+  --index-leader: #6a5f4f;
+  --leader: #4a4135;
+  --ink-body: #3c342a;
+  --ink-step: #2f2820;
+  --red-press: #b33522;
+  --field: #f6eedc;
+  --paper-sheet: #f1e8d3;
+  --red-wash: #f3dccf;
+  --on-red-soft: #f5e3d0;
+  --placeholder: #9a8e78;
   --serif: "Noto Serif SC Variable", "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", STSong, SimSun, serif;
   /* IM Fell letters with clear lining figures; its old-style 1 reads as a small-cap I */
   --latin: "Print Figures", "IM Fell English", "Noto Serif SC Variable", Georgia, serif;
@@ -156,8 +187,8 @@ button {
   white-space: nowrap;
 }
 .button.outline:hover {
-  background: #e8dcc0;
-  border-color: #bfae8b;
+  background: var(--paper-shade);
+  border-color: var(--line-strong);
 }
 .new-recipe svg {
   color: var(--orange);
@@ -196,8 +227,8 @@ button {
   gap: 6px;
 }
 .profile-row span {
-  border: 1px solid #93856b45;
-  color: #dacca9;
+  border: 1px solid var(--ink-faint-a27);
+  color: var(--paper-deep);
   border-radius: 0;
   padding: 3px 8px;
   font-size: 9px;
@@ -218,7 +249,7 @@ button {
   border: 1px solid var(--line);
   border-radius: 0;
   background: var(--surface);
-  color: #93856b;
+  color: var(--ink-faint);
 }
 .ingredient-add input {
   min-width: 0;
@@ -244,7 +275,7 @@ button {
   gap: 6px;
 }
 .filter-row button.active {
-  border-color: #bfae8b;
+  border-color: var(--line-strong);
 }
 .section-heading {
   display: flex;
@@ -345,7 +376,7 @@ button {
 .pantry-chips button {
   display: flex;
   align-items: center;
-  color: #221d17;
+  color: var(--ink);
   border-radius: 0;
   font-size: 11px;
 }
@@ -375,7 +406,7 @@ button {
 }
 .match-summary > .small-label {
   grid-column: 1/-1;
-  color: #93856b;
+  color: var(--ink-faint);
 }
 .match-summary strong span {
   margin-left: 7px;
@@ -391,7 +422,7 @@ button {
   grid-template-columns: 1fr 1fr;
   gap: 25px;
   align-items: center;
-  background: #e8dcc0;
+  background: var(--paper-shade);
   border-radius: 0;
   margin-top: 25px;
 }
@@ -464,15 +495,15 @@ button {
   display: inline-flex;
   gap: 3px;
   align-items: center;
-  color: #6a5e4c;
-  background: #e8dcc0;
+  color: var(--ink-dim);
+  background: var(--paper-shade);
   border-radius: 0;
   padding: 5px 6px;
   font-size: 9px;
   flex: none;
 }
 .missing {
-  color: #c63d28;
+  color: var(--red);
   font-size: 9px;
   line-height: 1.8;
   max-width: 104px;
@@ -501,8 +532,8 @@ button {
 .profile-summary {
   display: flex;
   align-items: center;
-  background: #dacca9;
-  border: 1px solid #dacca9;
+  background: var(--paper-deep);
+  border: 1px solid var(--paper-deep);
   border-radius: 0;
 }
 .profile-monogram {
@@ -637,11 +668,11 @@ button {
   font-size: 11px;
 }
 .prompt-grid button:hover {
-  border-color: #bfae8b;
+  border-color: var(--line-strong);
 }
 .prompt-grid svg {
   flex: none;
-  color: #93856b;
+  color: var(--ink-faint);
 }
 .prompt-grid svg:last-child {
   margin-left: auto;
@@ -671,7 +702,7 @@ button {
   justify-content: flex-end;
 }
 .message.user .message-text {
-  border-color: #221d17;
+  border-color: var(--ink);
   border-radius: 0;
 }
 .chat-recipes {
@@ -758,7 +789,7 @@ button {
   width: 450px;
   height: 450px;
   border-radius: 50%;
-  border: 1px solid #93856b20;
+  border: 1px solid var(--ink-faint-a12);
 }
 .sheet-actions {
   display: flex;
@@ -780,7 +811,7 @@ button {
   margin-top: 46px;
 }
 .detail-title .small-label {
-  color: #93856b;
+  color: var(--ink-faint);
   font-size: 9px;
   letter-spacing: 1px;
 }
@@ -793,7 +824,7 @@ button {
   z-index: 1;
 }
 .profile-row.dark span {
-  border-color: #dacca9;
+  border-color: var(--paper-deep);
 }
 .facts {
   display: grid;
@@ -874,7 +905,7 @@ button {
 }
 .ingredient-list > div {
   display: flex;
-  border-bottom: 1px solid #e8dcc0;
+  border-bottom: 1px solid var(--paper-shade);
 }
 .ingredient-list > div:last-child {
   border: 0;
@@ -893,7 +924,7 @@ button {
   flex: none;
   font:
     15px var(--latin);
-  color: #6a5e4c;
+  color: var(--ink-dim);
 }
 .ingredient-owned {
   display: inline-flex;
@@ -955,9 +986,9 @@ button {
 }
 .note-editor textarea {
   width: 100%;
-  border: 1px solid #dacca9;
+  border: 1px solid var(--paper-deep);
   border-radius: 0;
-  background: #f6eedc;
+  background: var(--field);
   padding: 13px;
   line-height: 1.8;
   font-size: 11px;
@@ -1008,7 +1039,7 @@ button {
   z-index: 2;
   top: 0;
   padding: 19px 24px;
-  background: #f1e8d3;
+  background: var(--paper-sheet);
 }
 .editor-header > div {
   text-align: center;
@@ -1027,7 +1058,7 @@ button {
   padding: 22px 29px 30px;
 }
 .editor-lead {
-  color: #93856b;
+  color: var(--ink-faint);
   font-size: 11px;
   line-height: 1.9;
   margin: 0 0 22px;
@@ -1050,8 +1081,8 @@ button {
 .field select {
   width: 100%;
   min-width: 0;
-  border: 1px solid #dacca9;
-  background: #f6eedc;
+  border: 1px solid var(--paper-deep);
+  background: var(--field);
   border-radius: 0;
   padding: 12px;
   font-size: 12px;
@@ -1083,9 +1114,9 @@ button {
   width: 100%;
   min-width: 0;
   padding: 11px 10px;
-  border: 1px solid #dacca9;
+  border: 1px solid var(--paper-deep);
   border-radius: 0;
-  background: #f6eedc;
+  background: var(--field);
   font-size: 11px;
 }
 .ingredient-input-row button,
@@ -1126,9 +1157,9 @@ button {
 .step-editor textarea {
   min-width: 0;
   width: 100%;
-  border: 1px solid #dacca9;
+  border: 1px solid var(--paper-deep);
   padding: 10px;
-  background: #f6eedc;
+  background: var(--field);
   border-radius: 0;
   font-size: 11px;
   line-height: 1.9;
@@ -1145,10 +1176,10 @@ button {
   margin-top: 14px;
 }
 .form-error {
-  color: #c63d28;
+  color: var(--red);
   font-size: 11px;
   line-height: 1.8;
-  background: #f3dccf;
+  background: var(--red-wash);
   padding: 10px 13px;
   border-radius: 0;
 }
@@ -1156,12 +1187,12 @@ button {
   max-width: 530px;
 }
 .api-sheet .editor-header > svg {
-  color: #93856b;
+  color: var(--ink-faint);
   margin-right: 8px;
 }
 .settings-note {
   font-size: 10px;
-  color: #93856b;
+  color: var(--ink-faint);
   line-height: 1.8;
   margin: -1px 0 20px;
 }
@@ -1176,8 +1207,8 @@ button {
   overflow-wrap: anywhere;
 }
 .test-result.fail {
-  background: #f3dccf;
-  color: #c63d28;
+  background: var(--red-wash);
+  color: var(--red);
 }
 .toast {
   position: fixed;
@@ -1190,7 +1221,7 @@ button {
   align-items: center;
   max-width: calc(100vw - 35px);
   padding: 13px 19px;
-  background: #221d17;
+  background: var(--ink);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -1323,7 +1354,7 @@ button {
     justify-content: space-evenly;
     margin: 7px 0 0;
     padding-top: 20px;
-    border-top: 1px solid #bfae8b;
+    border-top: 1px solid var(--line-strong);
   }
   .backup-panel {
     align-items: flex-start;
@@ -1365,7 +1396,7 @@ button {
     bottom: 0;
     left: 0;
     right: 0;
-    background: #f1e8d3f5;
+    background: var(--paper-sheet-glass);
   }
   .bottom-nav button {
     display: flex;
@@ -1679,7 +1710,7 @@ button {
   line-height: 1.7;
 }
 .refine-card b {
-  color: #c63d28;
+  color: var(--red);
 }
 .refine-card div {
   display: flex;
@@ -1695,13 +1726,13 @@ button {
   font-size: 11px;
 }
 .refine-card button small {
-  color: #c63d28;
+  color: var(--red);
   font-weight: 600;
 }
 .refine-card .refine-skip {
   border-color: transparent;
   background: none;
-  color: #93856b;
+  color: var(--ink-faint);
 }
 
 /* Pantry: grouped quick picks */
@@ -1717,7 +1748,7 @@ button {
   font-size: 11px;
 }
 .group-tabs button.active {
-  border-color: #dacca9;
+  border-color: var(--paper-deep);
 }
 .group-tabs small {
   border-radius: 0;
@@ -1726,7 +1757,7 @@ button {
   text-align: center;
 }
 .quick-pantry button.owned {
-  border-color: #bfae8b;
+  border-color: var(--line-strong);
 }
 
 /* Chat replies rendered from Markdown */
@@ -1764,19 +1795,19 @@ button {
   font-size: 13px;
 }
 .message-text.markdown strong {
-  color: #221d17;
+  color: var(--ink);
 }
 .message-text.markdown code {
   padding: 1px 5px;
   border-radius: 0;
-  background: #e8dcc0;
+  background: var(--paper-shade);
   font-size: 11px;
 }
 .message-text.markdown pre {
   overflow-x: auto;
   padding: 10px 12px;
   border-radius: 0;
-  background: #e8dcc0;
+  background: var(--paper-shade);
 }
 .message-text.markdown pre code {
   padding: 0;
@@ -1784,7 +1815,7 @@ button {
 }
 .message-text.markdown blockquote {
   padding-left: 11px;
-  border-left: 3px solid #dacca9;
+  border-left: 3px solid var(--paper-deep);
 }
 .message-text.markdown hr {
   margin: 12px 0;
@@ -1894,14 +1925,14 @@ body {
 }
 body {
   background-image:
-    radial-gradient(120% 90% at 50% 40%, transparent 60%, #8a6f4426 100%),
+    radial-gradient(120% 90% at 50% 40%, transparent 60%, var(--vignette) 100%),
     var(--grain);
 }
 .press {
   filter: url(#press);
 }
 ::selection {
-  background: #c63d2840;
+  background: var(--selection);
 }
 button:focus-visible,
 input:focus-visible,
@@ -1913,7 +1944,7 @@ a:focus-visible {
 }
 input::placeholder,
 textarea::placeholder {
-  color: #9a8e78;
+  color: var(--placeholder);
   font-style: italic;
 }
 
@@ -1938,10 +1969,11 @@ textarea::placeholder {
 .leader {
   flex: 1 1 auto;
   min-width: 14px;
-  border-bottom: 2px dotted #4a4135;
+  border-bottom: 2px dotted var(--leader);
   transform: translateY(-4px);
 }
 .reg-mark {
+  color: var(--ink);
   width: 18px;
   height: 18px;
   flex: none;
@@ -1976,10 +2008,10 @@ textarea::placeholder {
 .main-content {
   background-color: var(--paper);
   background-image:
-    radial-gradient(120% 90% at 50% 40%, transparent 60%, #8a6f4426 100%),
+    radial-gradient(120% 90% at 50% 40%, transparent 60%, var(--vignette) 100%),
     var(--grain);
   background-attachment: scroll, local, local;
-  scrollbar-color: #bfae8b transparent;
+  scrollbar-color: var(--line-strong) transparent;
 }
 .sidebar {
   background: transparent;
@@ -2040,11 +2072,11 @@ textarea::placeholder {
   gap: 6px;
   padding: 13px 2px 12px;
   border-radius: 0;
-  border-bottom: 1px dotted #6a5e4c;
+  border-bottom: 1px dotted var(--ink-dim);
   color: var(--ink);
 }
 .desktop-nav button:hover {
-  background: #00000006;
+  background: var(--hover-wash);
 }
 .desktop-nav button.active {
   background: transparent;
@@ -2143,7 +2175,7 @@ textarea::placeholder {
 }
 .button.outline:hover,
 .button:hover:not(:disabled) {
-  background: #2a241d0d;
+  background: var(--rule-a05);
 }
 .button.primary {
   background: var(--red);
@@ -2153,7 +2185,7 @@ textarea::placeholder {
   filter: url(#solid);
 }
 .button.primary:hover:not(:disabled) {
-  background: #b33522;
+  background: var(--red-press);
 }
 .text-button {
   border-radius: 0;
@@ -2185,7 +2217,7 @@ textarea::placeholder {
   letter-spacing: 2px;
 }
 .print-button:hover {
-  background: #2a241d0d;
+  background: var(--rule-a05);
 }
 
 /* ----- fields: blanks to fill in ----- */
@@ -2552,7 +2584,7 @@ textarea::placeholder {
   margin-top: 8px;
   font-size: 13px;
   line-height: 1.7;
-  color: #3c342a;
+  color: var(--ink-body);
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
@@ -2569,6 +2601,7 @@ textarea::placeholder {
 }
 .postmark {
   position: absolute;
+  color: var(--red);
   right: -14px;
   top: -18px;
   width: 88px;
@@ -2678,7 +2711,7 @@ textarea::placeholder {
 .entry-date {
   flex: none;
   font-size: 13px;
-  color: #3c342a;
+  color: var(--ink-body);
 }
 .entry-date {
   font: 15px var(--latin);
@@ -2737,7 +2770,7 @@ textarea::placeholder {
   font-size: 13px;
 }
 .pantry-cta:hover {
-  background: #2a241d08;
+  background: var(--rule-a03);
 }
 
 /* index of spirits: two columns with leaders */
@@ -2762,7 +2795,7 @@ textarea::placeholder {
 }
 .base-index .leader {
   border-bottom-width: 1.5px;
-  border-bottom-color: #6a5f4f;
+  border-bottom-color: var(--index-leader);
 }
 .base-index em {
   font: 15px var(--latin);
@@ -2838,7 +2871,7 @@ textarea::placeholder {
   letter-spacing: 1px;
 }
 .active-chip:hover {
-  background: #c63d2810;
+  background: var(--red-tint);
 }
 
 /* catalogue */
@@ -2888,7 +2921,7 @@ textarea::placeholder {
   position: relative;
   display: flex;
   align-items: center;
-  border-bottom: 1px dotted #6a5e4c;
+  border-bottom: 1px dotted var(--ink-dim);
 }
 .recipe-item-open {
   flex: 1;
@@ -2955,7 +2988,7 @@ textarea::placeholder {
   align-items: center;
   gap: 7px;
   font-size: 13px;
-  color: #3c342a;
+  color: var(--ink-body);
 }
 .item-sub {
   display: flex;
@@ -3092,7 +3125,7 @@ textarea::placeholder {
     left: 0;
     top: 14px;
     bottom: 10px;
-    border-left: 1px solid #2a241d38;
+    border-left: 1px solid var(--rule-a22);
   }
   .bottom-nav button small {
     font: 11px var(--latin-sc);
@@ -3208,14 +3241,14 @@ textarea::placeholder {
    Recipe card · detail sheet
    ========================================================================== */
 .overlay {
-  background: #221d1773;
+  background: var(--scrim);
 }
 .sheet {
   background-color: var(--paper);
   background-image: var(--grain);
   background-attachment: local;
   border: 1.5px solid var(--ink);
-  box-shadow: 6px 6px 0 #221d17cc;
+  box-shadow: 6px 6px 0 var(--shadow-ink);
 }
 .detail-hero {
   display: flex;
@@ -3246,7 +3279,7 @@ textarea::placeholder {
   color: var(--ink);
 }
 .sheet-actions button:hover {
-  background: #2a241d0d;
+  background: var(--rule-a05);
 }
 .sheet-actions button[aria-pressed="true"] {
   color: var(--red);
@@ -3323,7 +3356,7 @@ textarea::placeholder {
   text-align: center;
   font-size: 14px;
   line-height: 1.9;
-  color: #3c342a;
+  color: var(--ink-body);
 }
 .facts {
   margin-top: 18px;
@@ -3336,7 +3369,7 @@ textarea::placeholder {
   padding: 7px 10px 8px;
 }
 .facts > div + div {
-  border-left: 1px solid #2a241d40;
+  border-left: 1px solid var(--rule-a25);
 }
 .facts small {
   margin-bottom: 2px;
@@ -3364,7 +3397,7 @@ textarea::placeholder {
   margin-left: 10px;
   font: italic 13px var(--serif);
   letter-spacing: 1px;
-  color: #f5e3d0;
+  color: var(--on-red-soft);
 }
 .make-button.making {
   background: transparent;
@@ -3397,7 +3430,7 @@ textarea::placeholder {
 .progress-track {
   height: 0;
   margin-top: 12px;
-  border-top: 2px dotted #6a5e4c;
+  border-top: 2px dotted var(--ink-dim);
   background: none;
   overflow: visible;
 }
@@ -3487,7 +3520,7 @@ textarea::placeholder {
   order: 1;
   flex: 1 1 auto;
   min-width: 14px;
-  border-bottom: 2px dotted #4a4135;
+  border-bottom: 2px dotted var(--leader);
   transform: translateY(-4px);
 }
 .ingredient-list > div > span {
@@ -3535,7 +3568,7 @@ textarea::placeholder {
   margin: 0;
   font-size: 14px;
   line-height: 1.8;
-  color: #2f2820;
+  color: var(--ink-step);
 }
 .step-toggle {
   gap: 10px;
@@ -3572,11 +3605,11 @@ textarea::placeholder {
 }
 .note-editor textarea {
   border: 0;
-  border-top: 1px solid #2a241d55;
+  border-top: 1px solid var(--rule-a33);
   background-color: transparent;
   background-image: repeating-linear-gradient(
     transparent 0 27px,
-    #2a241d55 27px 28px
+    var(--rule-a33) 27px 28px
   );
   background-attachment: local;
   padding: 3px 2px 0;
@@ -3720,15 +3753,15 @@ textarea::placeholder {
   background-color: var(--paper);
   background-image: var(--grain);
   border: 1.5px solid var(--ink);
-  box-shadow: 4px 4px 0 #221d17aa;
+  box-shadow: 4px 4px 0 var(--shadow-ink-soft);
 }
 .suggestions button {
   background: transparent;
-  border-bottom: 1px dotted #6a5e4c;
+  border-bottom: 1px dotted var(--ink-dim);
   font: 15px var(--serif);
 }
 .suggestions button:hover {
-  background: #2a241d0d;
+  background: var(--rule-a05);
   color: var(--red);
 }
 .pantry-chips {
@@ -3849,7 +3882,7 @@ textarea::placeholder {
   font-size: 12px;
 }
 .match-summary > div + div {
-  border-left: 1px solid #2a241d40;
+  border-left: 1px solid var(--rule-a25);
 }
 .match-summary strong {
   font: 58px/1.05 var(--latin);
@@ -3890,7 +3923,7 @@ textarea::placeholder {
   gap: 6px;
   padding: 8px 32px 8px 0;
   border: 0;
-  border-bottom: 1px dotted #6a5e4c;
+  border-bottom: 1px dotted var(--ink-dim);
   background: none;
 }
 .shopping-grid b {
@@ -3919,11 +3952,11 @@ textarea::placeholder {
   min-height: 0;
   gap: 12px;
   padding: 10px 2px;
-  border-bottom: 1px dotted #6a5e4c;
+  border-bottom: 1px dotted var(--ink-dim);
   color: var(--ink);
 }
 .recipe-row:last-child {
-  border-bottom: 1px dotted #6a5e4c;
+  border-bottom: 1px dotted var(--ink-dim);
 }
 .recipe-row:hover {
   background: none;
@@ -3980,7 +4013,7 @@ textarea::placeholder {
 }
 .deleted-recipe {
   padding: 14px 2px;
-  border-bottom: 1px dotted #6a5e4c;
+  border-bottom: 1px dotted var(--ink-dim);
   font-size: 13px;
   color: var(--ink-soft);
 }
@@ -4047,7 +4080,7 @@ textarea::placeholder {
   letter-spacing: 1px;
 }
 .profile-stats > div + div {
-  border-left: 1px solid #2a241d40;
+  border-left: 1px solid var(--rule-a25);
   padding-left: 22px;
 }
 .backup-panel {
@@ -4176,7 +4209,7 @@ textarea::placeholder {
   min-height: 0;
   padding: 11px 2px;
   border: 0;
-  border-bottom: 1px dotted #6a5e4c;
+  border-bottom: 1px dotted var(--ink-dim);
   background: none;
   font: 15px var(--serif);
   color: var(--ink);
@@ -4275,7 +4308,7 @@ textarea::placeholder {
 }
 .message-text.markdown code,
 .message-text.markdown pre {
-  background: #2a241d10;
+  background: var(--rule-a06);
   font-size: 13px;
 }
 .message-text.markdown blockquote {
@@ -4293,7 +4326,7 @@ textarea::placeholder {
 .md-table th,
 .md-table td {
   border: 0;
-  border-bottom: 1px dotted #6a5e4c;
+  border-bottom: 1px dotted var(--ink-dim);
 }
 .md-table th {
   background: none;
@@ -4407,7 +4440,7 @@ textarea::placeholder {
 }
 .toast-action {
   border: 0;
-  border-left: 1px solid #2a241d55;
+  border-left: 1px solid var(--rule-a33);
   padding: 2px 0 2px 12px;
   color: var(--red);
   font: 600 14px var(--serif);
@@ -4520,3 +4553,77 @@ textarea::placeholder {
 .focus-nav { margin: 22px 0 6px; }
 .focus-nav .button { flex: 1; padding-inline: 4px; }
 .focus-step .focus-meta:last-child { margin: 0; }
+
+/* Look picker (我的手册 · 手册外观): each option shows its paper, ink and spot colour */
+.theme-options {
+  display: grid;
+  gap: 10px;
+  width: min(100%, 430px);
+  flex: none;
+}
+.theme-option {
+  display: grid;
+  grid-template-columns: 58px 1fr;
+  gap: 14px;
+  align-items: center;
+  padding: 11px 14px;
+  text-align: left;
+  border: 1.5px solid var(--rule-a33);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+}
+.theme-option:hover {
+  background: var(--rule-a05);
+}
+.theme-option.active {
+  border-color: var(--red);
+  box-shadow: inset 0 0 0 1px var(--red);
+}
+.theme-swatch {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  height: 42px;
+  border: 1px solid var(--rule-a33);
+}
+.theme-swatch i:first-child {
+  grid-row: span 2;
+}
+[data-preview="press"] .theme-swatch i:nth-child(1) { background: #efe5cf; }
+[data-preview="press"] .theme-swatch i:nth-child(2) { background: #221d17; }
+[data-preview="press"] .theme-swatch i:nth-child(3) { background: #c63d28; }
+[data-preview="goddess"] .theme-swatch i:nth-child(1) { background: #140e15; }
+[data-preview="goddess"] .theme-swatch i:nth-child(2) { background: #ff2e74; }
+[data-preview="goddess"] .theme-swatch i:nth-child(3) { background: #c9a24f; }
+.theme-copy b {
+  font: 700 15px var(--serif);
+  letter-spacing: 2px;
+}
+.theme-option.active .theme-copy b::after {
+  content: "使用中";
+  margin-left: 10px;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  color: var(--red);
+  font-size: 11px;
+  letter-spacing: 1px;
+  vertical-align: 2px;
+}
+.theme-copy em {
+  display: block;
+  font: italic 13px/1.5 var(--latin);
+  color: var(--ink-soft);
+}
+.theme-copy small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+@media (max-width: 720px) {
+  .theme-options {
+    width: 100%;
+  }
+}

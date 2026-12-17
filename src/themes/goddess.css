@@ -1,0 +1,234 @@
+/* ==========================================================================
+   酒鬼女神的酒诡 · the goddess's shot trick
+   A midnight tavern menu: plum-black velvet, candle-cream ink, a hot rose
+   spot colour, antique gold rules and a little toxic green for luck.
+   Only colours and ornaments change here; layout lives in styles.css.
+   Switched on by <html data-theme="goddess"> (src/theme.ts).
+   ========================================================================== */
+:root[data-theme="goddess"] {
+  color-scheme: dark;
+  accent-color: #ff2e74;
+  --paper: #140e15;
+  --paper-light: #1e1520;
+  --paper-dark: #0d090e;
+  --ink: #f3e7da;
+  --ink-soft: #b9a3b1;
+  --red: #ff2e74;
+  --rule: #b8955a;
+  --line: #3b2c3b;
+  --rule-a03: #f3e7da08;
+  --rule-a05: #f3e7da0d;
+  --rule-a06: #f3e7da12;
+  --rule-a22: #b8955a40;
+  --rule-a25: #b8955a4a;
+  --rule-a33: #b8955a66;
+  --scrim: #070408c4;
+  --shadow-ink: #ff2e7480;
+  --shadow-ink-soft: #ff2e7459;
+  --ink-faint-a27: #8f788945;
+  --ink-faint-a12: #8f788922;
+  --selection: #ff2e7466;
+  --red-tint: #ff2e741c;
+  --vignette: #000000b0;
+  --hover-wash: #ffffff0a;
+  --paper-sheet-glass: #1b131cf2;
+  --paper-shade: #261b28;
+  --line-strong: #5a4558;
+  --ink-faint: #8f7889;
+  --paper-deep: #34263a;
+  --ink-dim: #7a6475;
+  --index-leader: #7a6475;
+  --leader: #8a7384;
+  --ink-body: #e2d4c8;
+  --ink-step: #ece0d4;
+  --red-press: #e3145c;
+  --field: #1a121b;
+  --paper-sheet: #1b131c;
+  --red-wash: #3d1429;
+  --on-red-soft: #ffe0ea;
+  --placeholder: #7d6878;
+  /* theme-only */
+  --gold: #c9a24f;
+  --gold-soft: #8c7040;
+  --mint: #2ff0a8;
+  --violet: #9a86d8;
+  --glow: 0 0 18px #ff2e7455;
+  /* velvet: sparse candle-lit specks over slow plum smoke */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .86 0 0 0 0 .93 1.7 0 0 0 -1.02'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='.32'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .009' numOctaves='4' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .62 0 0 0 0 .24 0 0 0 0 .52 1.2 0 0 0 -.42'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)' opacity='.3'/%3E%3C/svg%3E");
+}
+
+/* ----- the room: vignette, a rose neon top right, violet haze bottom left ----- */
+[data-theme="goddess"] body,
+[data-theme="goddess"] .main-content {
+  background-image:
+    radial-gradient(120% 90% at 50% 40%, transparent 55%, var(--vignette) 100%),
+    radial-gradient(55% 40% at 100% 0%, #ff2e7426, transparent 70%),
+    radial-gradient(50% 45% at 0% 100%, #7d5cc422, transparent 70%),
+    var(--grain);
+}
+[data-theme="goddess"] .main-content {
+  background-attachment: scroll, scroll, scroll, local, local;
+}
+
+/* Spot colours printed on dark paper add light instead of darkening it. */
+[data-theme="goddess"] .misprint::before,
+[data-theme="goddess"] .stamp,
+[data-theme="goddess"] .pantry-badge.ready,
+[data-theme="goddess"] .ready,
+[data-theme="goddess"] .postmark,
+[data-theme="goddess"] .profile-monogram,
+[data-theme="goddess"] .bot-mark {
+  mix-blend-mode: screen;
+}
+[data-theme="goddess"] .cocktail-visual .drink {
+  mix-blend-mode: normal;
+}
+
+/* halftone screens and registration marks follow the theme */
+[data-theme="goddess"] #dots-red circle,
+[data-theme="goddess"] #dots-red-fine circle {
+  fill: var(--red);
+}
+[data-theme="goddess"] #dots-ink circle {
+  fill: var(--ink);
+}
+[data-theme="goddess"] .reg-mark {
+  color: var(--gold);
+}
+
+/* ----- ornaments: gold flourishes and rose candle wax ----- */
+:root[data-theme="goddess"] {
+  --flourish: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='132' height='16' viewBox='0 0 132 16' fill='none' stroke='%23c9a24f' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M66 2.5l5.5 5.5-5.5 5.5-5.5-5.5z' fill='%23c9a24f' stroke='none'/%3E%3Cpath d='M56 8H18c-7 0-9.5-5.5-5-7 3.4-1.1 5.6 1.8 3.4 3.8M76 8h38c7 0 9.5-5.5 5-7-3.4-1.1-5.6 1.8-3.4 3.8'/%3E%3Ccircle cx='52' cy='8' r='1.5' fill='%23c9a24f' stroke='none'/%3E%3Ccircle cx='80' cy='8' r='1.5' fill='%23c9a24f' stroke='none'/%3E%3C/svg%3E");
+  --wax: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='22' viewBox='0 0 220 22'%3E%3Cpath fill='%23ff2e74' d='M0 0h220v4c-4 0-5 2-5 5s-1.6 4-2.6 0c-.4-3-1.4-5-4.4-5h-40c-3 0-4 3-4 8.5s-2.4 7.5-3.8 0c0-5.5-1-8.5-4.2-8.5H104c-2 0-3 1.2-3 3s-1.4 2.8-2.4 0c0-1.8-1-3-3-3H52c-3.2 0-4.2 3.6-4.2 10s-2.6 9-4 0c0-6.4-1.2-10-4.4-10H0z'/%3E%3C/svg%3E");
+}
+[data-theme="goddess"] .brand::after {
+  content: "";
+  display: block;
+  height: 16px;
+  margin: 12px auto 0;
+  background: var(--flourish) center / auto 16px no-repeat;
+}
+[data-theme="goddess"] .brand strong,
+[data-theme="goddess"] .page-header h1,
+[data-theme="goddess"] .detail-title h1,
+[data-theme="goddess"] .detail-title h2 {
+  text-shadow: 0 0 22px #ff2e7440;
+}
+/* thick-and-thin rules part in the middle for a gold flourish */
+:root[data-theme="goddess"] {
+  --rule-gap: linear-gradient(to right, var(--rule) calc(50% - 74px), transparent 0 calc(50% + 74px), var(--rule) 0);
+}
+[data-theme="goddess"] .page-header {
+  border-bottom-color: transparent;
+  background: var(--rule-gap) bottom / 100% 1px no-repeat;
+}
+[data-theme="goddess"] .page-header::after {
+  border-top: 0;
+  height: 2.5px;
+  background: var(--rule-gap);
+}
+[data-theme="goddess"] .library-screen > .double-rule {
+  position: relative;
+  border: 0;
+  background:
+    var(--rule-gap) top / 100% 2.5px no-repeat,
+    var(--rule-gap) bottom / 100% 1px no-repeat;
+}
+[data-theme="goddess"] .page-header::before,
+[data-theme="goddess"] .library-screen > .double-rule::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 132px;
+  height: 16px;
+  transform: translateX(-50%);
+  background: var(--flourish) center / auto 16px no-repeat;
+  pointer-events: none;
+}
+[data-theme="goddess"] .page-header::before {
+  bottom: -11px;
+}
+[data-theme="goddess"] .library-screen > .double-rule::after {
+  top: -5px;
+}
+/* the recipe card: rose wax run down from its top edge */
+[data-theme="goddess"] .sheet {
+  border-color: var(--gold-soft);
+  background-image: var(--wax), var(--grain);
+  background-repeat: repeat-x, repeat, repeat;
+  background-size: 220px 22px, auto, auto;
+  background-position: 0 0, 0 0, 0 0;
+  background-attachment: local, local, local;
+}
+[data-theme="goddess"] .ticket {
+  border-color: var(--gold-soft);
+  box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4px #c9a24f55;
+}
+[data-theme="goddess"] .ticket-stub {
+  border-right-color: var(--gold-soft);
+}
+[data-theme="goddess"] .ticket-stub::before,
+[data-theme="goddess"] .ticket-stub::after {
+  border-color: var(--gold-soft);
+}
+
+/* ----- the main action: a lacquered rose bar with a dark lip ----- */
+[data-theme="goddess"] .button.primary {
+  background: linear-gradient(#ff4a86, #e3145c);
+  border-color: #ff6b9b;
+  color: #fff5f8;
+  box-shadow: 0 3px 0 #74102f, 0 0 20px #ff2e7440;
+  text-shadow: 0 1px 0 #74102f99;
+}
+[data-theme="goddess"] .button.primary:hover:not(:disabled) {
+  background: linear-gradient(#ff5d93, #f01d67);
+  box-shadow: 0 3px 0 #74102f, 0 0 28px #ff2e7466;
+}
+[data-theme="goddess"] .button.primary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #74102f, 0 0 16px #ff2e7440;
+}
+[data-theme="goddess"] .button.outline:hover,
+[data-theme="goddess"] .button:hover:not(:disabled):not(.primary),
+[data-theme="goddess"] .print-button:hover {
+  border-color: var(--red);
+  color: var(--red);
+  background: var(--red-tint);
+}
+
+/* "you can make it": a lucky toxic-green stamp */
+[data-theme="goddess"] .stamp,
+[data-theme="goddess"] .pantry-badge.ready,
+[data-theme="goddess"] .ready {
+  color: var(--mint);
+  border-color: var(--mint);
+  text-shadow: 0 0 10px #2ff0a855;
+}
+
+/* ----- small things ----- */
+[data-theme="goddess"] .toast {
+  border-color: var(--gold-soft);
+  box-shadow: 4px 4px 0 var(--shadow-ink-soft);
+}
+[data-theme="goddess"] .main-content,
+[data-theme="goddess"] .sheet {
+  scrollbar-color: #ff2e7466 transparent;
+}
+[data-theme="goddess"] .desktop-nav button.active .nav-no,
+[data-theme="goddess"] .desktop-nav button.active b {
+  text-shadow: 0 0 12px #ff2e7466;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="goddess"] .button.primary:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Buttons the stylesheet leaves to the browser (guided mode, shopping list)
+   would turn system grey on dark paper; give them paper and a gold hairline.
+   Zero specificity, so any rule in styles.css still wins. */
+:where([data-theme="goddess"] button:not([class])) {
+  background-color: var(--paper-light);
+  border: 1px solid var(--rule-a33);
+}

@@ -15,23 +15,24 @@ const glassShape = (glass: string): GlassShape => {
   if (/葡萄酒|白兰地/.test(primary)) return "wine";
   return "coupe";
 };
-const SPOT = "#c63d28";
-const PAPER = "#efe5cf";
+/** Theme colours, so the drawings follow the chosen look. */
+const SPOT = { stroke: "var(--red)" };
+const PAPER = { stroke: "var(--paper)" };
 /** A citrus peel twist: a red band with a hairline left unprinted. */
 const twist = (d: string) => (
   <g className="garnish">
-    <path d={d} stroke={SPOT} strokeWidth="5.5" fill="none" strokeLinecap="round" />
-    <path d={d} stroke={PAPER} strokeWidth="1.3" fill="none" strokeLinecap="round" />
+    <path d={d} style={SPOT} strokeWidth="5.5" fill="none" strokeLinecap="round" />
+    <path d={d} style={PAPER} strokeWidth="1.3" fill="none" strokeLinecap="round" />
   </g>
 );
 /** A citrus wheel: halftone flesh, solid rind, hairline segments. */
 const wheel = (cx: number, cy: number, r: number) => (
   <g className="garnish">
-    <circle cx={cx} cy={cy} r={r} fill="url(#dots-red)" stroke={SPOT} strokeWidth="2.4" />
-    <circle cx={cx} cy={cy} r={r * 0.72} fill="none" stroke={SPOT} strokeWidth="1" />
+    <circle cx={cx} cy={cy} r={r} fill="url(#dots-red)" style={SPOT} strokeWidth="2.4" />
+    <circle cx={cx} cy={cy} r={r * 0.72} fill="none" style={SPOT} strokeWidth="1" />
     <path
       d={`M${cx} ${cy - r * 0.72}v${r * 1.44}M${cx - r * 0.72} ${cy}h${r * 1.44}`}
-      stroke={SPOT}
+      style={SPOT}
       strokeWidth="1"
     />
   </g>

@@ -879,3 +879,25 @@ test("online cards exclude a drink named in a warning", async ({ page }) => {
   await expect(cards).toHaveCount(1);
   await expect(cards).toContainText("迪亚波罗石榴汽水");
 });
+
+test("the goddess look applies at once, survives a reload and switches back", async ({ page }) => {
+  await page.goto("/");
+  await navigate(page, "我的手册");
+  const looks = page.getByRole("radiogroup", { name: "手册外观" });
+  const html = page.locator("html");
+  const paper = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await expect(looks.getByRole("radio", { name: /印刷酒单/ })).toHaveAttribute("aria-checked", "true");
+  await looks.getByRole("radio", { name: /酒鬼女神的酒诡/ }).click();
+  await expect(html).toHaveAttribute("data-theme", "goddess");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#140e15");
+  expect(await paper()).toBe("rgb(20, 14, 21)");
+  await page.reload();
+  await expect(html).toHaveAttribute("data-theme", "goddess");
+  expect(await paper()).toBe("rgb(20, 14, 21)");
+  await navigate(page, "我的手册");
+  await expect(looks.getByRole("radio", { name: /酒鬼女神的酒诡/ })).toHaveAttribute("aria-checked", "true");
+  await looks.getByRole("radio", { name: /印刷酒单/ }).click();
+  await expect(html).not.toHaveAttribute("data-theme");
+  expect(await paper()).toBe("rgb(239, 229, 207)");
+  expect(await page.evaluate(() => localStorage.getItem("mixology-theme-v1"))).toBeNull();
+});
