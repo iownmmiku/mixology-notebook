@@ -844,6 +844,25 @@ test("guided countdown pauses and resets on the next step", async ({page}) => {
   await expect(timer).toContainText("00:00");
 });
 
+test("opening guided mode without doing a step leaves nothing to resume", async ({ page }) => {
+  await page.goto("/");
+  async function open() {
+    await page.getByLabel("搜索配方", { exact: true }).fill("曼哈顿");
+    await page.getByLabel("查看曼哈顿配方", { exact: true }).click();
+  }
+  await open();
+  await page.getByText("开始调制").click();
+  await page.getByRole("button", { name: /返回阅读模式/ }).click();
+  await page.reload();
+  await open();
+  await expect(page.locator(".make-button")).toContainText("开始调制");
+  await page.getByText("开始调制").click();
+  await page.getByText("下一步", { exact: true }).click();
+  await page.reload();
+  await open();
+  await expect(page.locator(".make-button")).toContainText("继续调制");
+});
+
 test("online cards exclude a drink named in a warning", async ({ page }) => {
   const endpoint = "https://example.test/v1/chat/completions";
   await seed(page, {
@@ -859,4 +878,26 @@ test("online cards exclude a drink named in a warning", async ({ page }) => {
   const cards = page.locator(".message.assistant .recipe-row");
   await expect(cards).toHaveCount(1);
   await expect(cards).toContainText("迪亚波罗石榴汽水");
+});
+
+test("the goddess look applies at once, survives a reload and switches back", async ({ page }) => {
+  await page.goto("/");
+  await navigate(page, "我的手册");
+  const looks = page.getByRole("radiogroup", { name: "手册外观" });
+  const html = page.locator("html");
+  const paper = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await expect(looks.getByRole("radio", { name: /印刷酒单/ })).toHaveAttribute("aria-checked", "true");
+  await looks.getByRole("radio", { name: /酒鬼女神的酒诡/ }).click();
+  await expect(html).toHaveAttribute("data-theme", "goddess");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#140e15");
+  expect(await paper()).toBe("rgb(20, 14, 21)");
+  await page.reload();
+  await expect(html).toHaveAttribute("data-theme", "goddess");
+  expect(await paper()).toBe("rgb(20, 14, 21)");
+  await navigate(page, "我的手册");
+  await expect(looks.getByRole("radio", { name: /酒鬼女神的酒诡/ })).toHaveAttribute("aria-checked", "true");
+  await looks.getByRole("radio", { name: /印刷酒单/ }).click();
+  await expect(html).not.toHaveAttribute("data-theme");
+  expect(await paper()).toBe("rgb(239, 229, 207)");
+  expect(await page.evaluate(() => localStorage.getItem("mixology-theme-v1"))).toBeNull();
 });

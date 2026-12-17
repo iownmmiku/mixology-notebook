@@ -23,7 +23,7 @@ import type { Recipe } from "../types";
 import { Note, Dialog, strengthLabel, SectionHeading, romanNumeral } from "../ui/shared";
 import { CocktailVisual } from "../ui/RecipeVisuals";
 
-import { duration, formatOunces, progressKey, quantity, readProgress, scaledStep, stepIngredients } from "../making";
+import { duration, measure, progressKey, quantity, readProgress, scaledStep, stepIngredients } from "../making";
 export function RecipeDetail({
   question,
   recipe,
@@ -86,14 +86,17 @@ export function RecipeDetail({
     setSeconds(0);
     setIndex(next);
   };
+  // Opening guided mode alone is not progress worth resuming.
+  const started = index > 0 || completed.length > 0 || seconds > 0;
   useEffect(() => {
     if (!making || didFinish) return;
     try {
-      localStorage.setItem(progressKey(recipe), JSON.stringify({
+      if (!started) localStorage.removeItem(progressKey(recipe));
+      else localStorage.setItem(progressKey(recipe), JSON.stringify({
         steps: JSON.stringify(recipe.steps), index, done: completed, scale, elapsed: seconds,
       }));
     } catch { setSaveFailed(true); }
-  }, [recipe, making, didFinish, index, completed, scale, seconds]);
+  }, [recipe, making, didFinish, started, index, completed, scale, seconds]);
   useEffect(() => {
     if (making) panel.current?.scrollIntoView({ block: "start" });
   }, [making, index]);
@@ -256,7 +259,7 @@ export function RecipeDetail({
           }}
         >
           {making ? <BookOpen size={18} /> : <Play size={18} />}
-          {making ? "返回阅读模式" : (saved || completed.length || seconds) && !didFinish ? "继续调制" : "开始调制"}
+          {making ? "返回阅读模式" : started && !didFinish ? "继续调制" : "开始调制"}
           <span>
             {making
               ? `${completed.length} / ${recipe.steps.length} 步`
@@ -396,18 +399,7 @@ export function RecipeDetail({
                 )}
               </span>
               <strong>
-                {item.unit === "适量" ? (
-                  "适量"
-                ) : volumeUnit === "oz" && item.unit === "ml" ? (
-                  <>
-                    {formatOunces(item.amount * scale)} <small>oz</small>
-                  </>
-                ) : (
-                  <>
-                    {Number((item.amount * scale).toFixed(4))}{" "}
-                    <small>{item.unit}</small>
-                  </>
-                )}
+                <Amount {...measure(item, scale, volumeUnit)} />
               </strong>
             </div>
           ))}
@@ -563,5 +555,15 @@ export function RecipeDetail({
         )}
       </div>
     </Dialog>
+  );
+}
+
+function Amount({ amount, unit }: { amount: string; unit: string }) {
+  return unit ? (
+    <>
+      {amount} <small>{unit}</small>
+    </>
+  ) : (
+    amount
   );
 }

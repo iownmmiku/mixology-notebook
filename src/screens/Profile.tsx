@@ -27,6 +27,7 @@ import {
 } from "../updates";
 import { storage } from "../storage";
 import { exportBackupFile } from "../backupExport";
+import { THEMES, applyTheme, useTheme, type ThemeId } from "../theme";
 import type { Catalog, Recipe } from "../types";
 import { Notebook, PageHeader, SectionHeading, Empty, PageFooter } from "../ui/shared";
 import { RecipeRow } from "../ui/RecipeVisuals";
@@ -313,6 +314,7 @@ export function Profile({
           />
         </div>
       </div>
+      <ThemePanel />
       <UpdatePanel
         library={library}
         catalog={catalog}
@@ -326,6 +328,44 @@ export function Profile({
 type UpdateLine = { tone: "ok" | "news" | "error"; text: string };
 const reasonText = (reason: unknown) =>
   reason instanceof Error ? reason.message : String(reason);
+/** Pick the look the notebook is printed in; it applies at once and is kept. */
+function ThemePanel() {
+  const theme = useTheme();
+  const choose = (id: ThemeId) => applyTheme(id, { save: true });
+  return (
+    <div className="backup-panel theme-panel">
+      <div>
+        <span className="small-label">CHOOSE THE PRINT</span>
+        <h2>手册外观</h2>
+        <p>只换颜色与装饰，配方、酒柜和记录都不受影响。</p>
+      </div>
+      <div className="theme-options" role="radiogroup" aria-label="手册外观">
+        {THEMES.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            role="radio"
+            aria-checked={theme === option.id}
+            className={`theme-option ${theme === option.id ? "active" : ""}`}
+            data-preview={option.id}
+            onClick={() => choose(option.id)}
+          >
+            <span className="theme-swatch" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+            <span className="theme-copy">
+              <b>{option.name}</b>
+              <em>{option.english}</em>
+              <small>{option.note}</small>
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 /** Checks the online recipe list and the latest release. A newer list is applied
  *  at once (personal recipes are untouched); a new app links to its installer. */
 function UpdatePanel({

@@ -597,15 +597,15 @@ function Postmark() {
       <defs>
         <path id="postmark-ring" d="M50 50m-36 0a36 36 0 1 1 72 0a36 36 0 1 1-72 0" />
       </defs>
-      <circle cx="50" cy="50" r="46" fill="none" stroke="#c63d28" strokeWidth="2.4" />
-      <circle cx="50" cy="50" r="27" fill="none" stroke="#c63d28" strokeWidth="1.4" />
-      <text className="postmark-ring" fill="#c63d28">
+      <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" strokeWidth="2.4" />
+      <circle cx="50" cy="50" r="27" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <text className="postmark-ring" fill="currentColor">
         <textPath href="#postmark-ring">· mixology notebook · today's pour </textPath>
       </text>
-      <text x="50" y="47" textAnchor="middle" className="postmark-zh" fill="#c63d28">
+      <text x="50" y="47" textAnchor="middle" className="postmark-zh" fill="currentColor">
         今日
       </text>
-      <text x="50" y="61" textAnchor="middle" className="postmark-date" fill="#c63d28">
+      <text x="50" y="61" textAnchor="middle" className="postmark-date" fill="currentColor">
         {now.getMonth() + 1}·{String(now.getDate()).padStart(2, "0")}
       </text>
     </svg>

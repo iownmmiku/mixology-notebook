@@ -9,6 +9,8 @@ import '@fontsource/im-fell-english/400.css';
 import '@fontsource/im-fell-english/400-italic.css';
 import '@fontsource/im-fell-english-sc/400.css';
 import './styles.css';
+// Other looks, switched by <html data-theme> (src/theme.ts).
+import './themes/goddess.css';
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean; message: string; stack: string }> {
   state = { hasError: false, message: '', stack: '' };
