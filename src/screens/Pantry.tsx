@@ -1,22 +1,25 @@
+import { Shopping } from "./Shopping";
 import { useMemo, useRef, useState } from "react";
-import { ChevronDown, FlaskConical, GlassWater, Plus, Search, ShoppingBag, X } from "lucide-react";
+import { ChevronDown, FlaskConical, GlassWater, Plus, Search, X } from "lucide-react";
 import { commonPantry, pantryGroups } from "../data/recipes";
-import { normalizeIngredient, pantryMatches, refinementsFor, shoppingSuggestions } from "../domain";
+import { normalizeIngredient, pantryMatches, refinementsFor, canSubstitute } from "../domain";
 import type { Recipe } from "../types";
 import { Notify, PageHeader, SectionHeading, Empty } from "../ui/shared";
 import { RecipeRow } from "../ui/RecipeVisuals";
 
 const tidy = (value: string) => value.trim().toLowerCase().replace(/\s+/g, "");
 export function Pantry({
+  favorites,
   recipes,
   pantry,
   setPantry,
   onSelect,
   notify,
 }: {
+  favorites: string[];
   recipes: Recipe[];
   pantry: string[];
-  setPantry: (value: string[]) => void;
+  setPantry: (value: string[]) => boolean;
   onSelect: (recipe: Recipe) => void;
   notify: Notify;
 }) {
@@ -54,15 +57,9 @@ export function Pantry({
   const exact = matches.filter((item) => !item.missing.length);
   // With an empty pantry every two-ingredient recipe would look "nearly ready".
   const close = pantry.length
-    ? matches.filter(
-        (item) => item.missing.length > 0 && item.missing.length <= 2,
-      )
+    ? matches.filter(item => item.missing.length > 0 && (item.missing.length <= 2 || canSubstitute(item.missing, pantry)))
+        .sort((a, b) => Number(canSubstitute(b.missing, pantry)) - Number(canSubstitute(a.missing, pantry)))
     : [];
-  const shopping = useMemo(
-    () =>
-      pantry.length ? shoppingSuggestions(recipes, pantry).slice(0, 4) : [],
-    [recipes, pantry],
-  );
   const refinements = useMemo(
     () =>
       pantry
@@ -239,39 +236,12 @@ export function Pantry({
               {close.length}
               <span>杯</span>
             </strong>
-            <p>只差一两样</p>
+            <p>可替代或差一两样</p>
           </div>
           <small>按必需原料匹配，可选装饰不计入缺料</small>
         </div>
       </div>
-      {shopping.length > 0 && (
-        <div className="shopping-panel">
-          <div>
-            <span className="small-label">ONE MORE INGREDIENT</span>
-            <h2>
-              <ShoppingBag size={20} />
-              买一样，多一些可能
-            </h2>
-            <p>补齐下面的原料，可以完整解锁这些配方。</p>
-          </div>
-          <div className="shopping-grid">
-            {shopping.map(({ ingredient, unlocks }) => (
-              <div key={ingredient}>
-                <b>{ingredient}</b>
-                <span>
-                  新解锁 <strong>{unlocks}</strong> 杯
-                </span>
-                <button
-                  onClick={() => add(ingredient)}
-                  aria-label={`将${ingredient}加入酒柜`}
-                >
-                  <Plus size={16} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      <Shopping {...{ matches, pantry, favorites, setPantry, onSelect, notify }} />
       <div className="match-columns">
         <div>
           <SectionHeading title="现在能调" count={`${exact.length} 杯`} />
@@ -310,7 +280,7 @@ export function Pantry({
                 recipe={recipe}
                 onClick={() => onSelect(recipe)}
                 aside={
-                  <span className="missing">还缺 {missing.join("、")}</span>
+                  <span className="missing">{canSubstitute(missing, pantry) ? "可替代制作" : "还缺 " + missing.join("、")}</span>
                 }
               />
             ))}

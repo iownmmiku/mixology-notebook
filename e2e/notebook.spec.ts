@@ -783,3 +783,80 @@ test("an update check without network says so and leaves the library alone", asy
   await expect(panel).toContainText("查询太频繁");
   await expect(panel).toContainText("共 331 款");
 });
+
+test("shopping combinations stay separate until checked in", async ({page}) => {
+  await seed(page, {"mixology-pantry-v1": JSON.stringify(["金酒","青柠汁","糖浆"])});
+  await page.goto("/");
+  await navigate(page,"我的酒柜");
+  await page.getByText("最多买 3 种").click();
+  const plan = page.locator(".market details").first();
+  await plan.locator("summary").click();
+  await expect(plan.locator(".market-drinks button").first()).toBeVisible();
+  await plan.getByText("加入购物清单").click();
+  await expect(page.locator(".market input[type=checkbox]")).toHaveCount(3);
+  await page.reload();
+  await navigate(page,"我的酒柜");
+  const checks = page.locator(".market input[type=checkbox]");
+  await checks.first().check();
+  await checks.nth(1).check();
+  await page.getByText("已购入柜（2）").click();
+  await expect(checks).toHaveCount(1);
+  await expect(page.locator(".pantry-chips button")).toHaveCount(5);
+});
+
+test("guided steps scale, resume and preserve batch instructions", async ({page}) => {
+  await page.goto("/");
+  async function open() {
+    await page.getByLabel("搜索配方", { exact: true }).fill("迪亚波罗石榴汽水");
+    await page.getByLabel("查看迪亚波罗石榴汽水配方").click();
+  }
+  await open();
+  await page.getByLabel("增加份量").click();
+  await page.getByLabel("增加份量").click();
+  await page.getByText("开始调制").click();
+  const step = page.locator(".focus-step h2");
+  await expect(step).toContainText("100ml");
+  await page.getByText("下一步", {exact:true}).click();
+  await expect(step).toContainText("60 ml");
+  await page.reload();
+  await open();
+  await page.getByText("继续调制").click();
+  await expect(step).toContainText("60 ml");
+  await page.getByText("下一步", {exact:true}).click();
+  await expect(step).toContainText("300 ml");
+  await page.getByText("完成并记录").click();
+  await expect(page.locator(".focus-nav")).toContainText("已记录");
+});
+
+test("guided countdown pauses and resets on the next step", async ({page}) => {
+  await page.goto("/");
+  await page.getByLabel("搜索配方", { exact: true }).fill("曼哈顿");
+  await page.getByLabel("查看曼哈顿配方", {exact: true}).click();
+  await page.getByText("开始调制").click();
+  const timer = page.locator(".focus-step .making-title");
+  await expect(timer).toContainText("00:20");
+  await page.getByLabel("开始计时").click();
+  await expect(timer).not.toContainText("00:20");
+  await page.getByLabel("暂停计时").click();
+  await page.getByLabel("重置计时").click();
+  await expect(timer).toContainText("00:20");
+  await page.getByText("下一步", {exact:true}).click();
+  await expect(timer).toContainText("00:00");
+});
+
+test("online cards exclude a drink named in a warning", async ({ page }) => {
+  const endpoint = "https://example.test/v1/chat/completions";
+  await seed(page, {
+    "mixology-api-settings-v1": JSON.stringify({ endpoint, apiKey: "test-only-key", model: "test-model" }),
+  });
+  await page.route(endpoint, route => route.fulfill({
+    json: { choices: [{ message: { content: "不推荐内格罗尼。可以试试迪亚波罗石榴汽水。" } }] },
+  }));
+  await page.goto("/");
+  await navigate(page, "调酒师");
+  await page.getByLabel("给调酒师的消息").fill("只要无酒精");
+  await page.getByRole("button", { name: "发送消息" }).click();
+  const cards = page.locator(".message.assistant .recipe-row");
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText("迪亚波罗石榴汽水");
+});

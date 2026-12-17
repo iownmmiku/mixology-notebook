@@ -46,6 +46,7 @@ function App() {
   );
   const [pantry, setPantry] = useState<string[]>(storage.getPantry);
   const [notebook, setNotebook] = useState<Notebook>(storage.getNotebook);
+  const [chatQuestion, setChatQuestion] = useState("");
   const [selected, setSelected] = useState<Recipe | null>(null);
   const [editing, setEditing] = useState<Recipe | "new" | null>(null);
   const [toast, setToast] = useState<{
@@ -178,9 +179,10 @@ function App() {
     if (!result.ok) {
       setIssues(storage.getIssues());
       notify(result.error || "酒柜保存失败");
-      return;
+      return false;
     }
     setPantry(value);
+    return true;
   };
   const saveRecipe = (recipe: Recipe) => {
     const next = [
@@ -319,7 +321,7 @@ function App() {
           />
         </div>
         <div hidden={tab !== "pantry"}>
-          <Pantry
+          <Pantry favorites={notebook.favorites}
             recipes={recipes}
             pantry={pantry}
             setPantry={updatePantry}
@@ -332,7 +334,7 @@ function App() {
             key={revision}
             recipes={recipes}
             pantry={pantry}
-            onSelect={setSelected}
+            onSelect={(recipe, question) => { setChatQuestion(question); setSelected(recipe); }}
             notify={notify}
             active={tab === "chat"}
           />
@@ -369,7 +371,7 @@ function App() {
         ))}
       </nav>
       {selected && !editing && (
-        <RecipeDetail
+        <RecipeDetail question={tab === "chat" ? chatQuestion : ""}
           key={selected.id}
           recipe={selected}
           pantry={pantry}

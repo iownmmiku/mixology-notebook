@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, LoaderCircle, RotateCcw, Send, Settings2, Trash2, X } from "lucide-react";
 import { postChatCompletion } from "../api";
-import { linkRecipes, missingFor, recommend, selectRecipeContext } from "../domain";
+import { allowedRecipes, linkRecipes, missingFor, recommend, selectRecipeContext } from "../domain";
 import { storage } from "../storage";
 import { saveApiSettings } from "../keyVault";
 import { Markdown } from "../Markdown";
@@ -20,7 +20,7 @@ export function Bartender({
 }: {
   recipes: Recipe[];
   pantry: string[];
-  onSelect: (recipe: Recipe) => void;
+  onSelect: (recipe: Recipe, question: string) => void;
   notify: Notify;
   active: boolean;
 }) {
@@ -139,7 +139,7 @@ export function Bartender({
         },
       );
       if (!requestController.signal.aborted) {
-        const recipeIds = linkRecipes(answer, recipes, contextIds);
+        const recipeIds = linkRecipes(answer, allowedRecipes(next[next.length - 1].content, recipes, pantry), contextIds);
         setMessages([
           ...next,
           {
@@ -309,7 +309,7 @@ export function Bartender({
                       <RecipeRow
                         key={id}
                         recipe={recipe}
-                        onClick={() => onSelect(recipe)}
+                        onClick={() => onSelect(recipe, messages[index - 1]?.content || "")}
                         aside={
                           pantry.length ? (
                             <span

@@ -10,7 +10,7 @@ import {
   Shuffle,
   X,
 } from "lucide-react";
-import { missingFor, searchRecipes } from "../domain";
+import { canSubstitute, missingFor, searchRecipes } from "../domain";
 import type { Recipe } from "../types";
 import { CocktailVisual } from "../ui/RecipeVisuals";
 import { SectionHeading, Empty, PageFooter, strengthLabel } from "../ui/shared";
@@ -534,6 +534,7 @@ export function RecipeLibrary({
               recipe={recipe}
               no={numbers.get(recipe.id)}
               missing={missingCount(recipe.id)}
+              alternate={canSubstitute(missing?.get(recipe.id) || [], pantry)}
               favorite={favorites.includes(recipe.id)}
               onFavorite={() => onFavorite(recipe.id)}
               onClick={() => onSelect(recipe)}
@@ -647,6 +648,7 @@ function MenuEntry({
 function RecipeListItem({
   recipe,
   no,
+  alternate,
   missing,
   favorite,
   onFavorite,
@@ -656,6 +658,7 @@ function RecipeListItem({
   /** Catalogue number printed beside the entry. */
   no?: number;
   /** Missing ingredients for the current pantry; undefined hides the badge. */
+  alternate: boolean;
   missing?: number;
   favorite: boolean;
   onFavorite: () => void;
@@ -695,9 +698,9 @@ function RecipeListItem({
             </span>
           </span>
         </span>
-        {missing !== undefined && missing <= 2 && (
+        {missing !== undefined && (alternate || missing <= 2) && (
           <span className={`pantry-badge ${missing ? "" : "ready"}`}>
-            {missing ? `差${missing}样` : "可调"}
+            {alternate ? "可替代" : missing ? `差${missing}样` : "可调"}
           </span>
         )}
       </button>

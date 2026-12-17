@@ -92,7 +92,7 @@ const parents: Record<string, string[]> = {
   '青柠': ['青柠汁'], '柠檬': ['柠檬汁', '柠檬皮'], '橙子': ['橙汁'],
 };
 
-function satisfies(available: string, required: string): boolean {
+export function satisfies(available: string, required: string): boolean {
   return available === required || (parents[available] ?? []).includes(required);
 }
 
@@ -464,4 +464,43 @@ export function selectRecipeContext(question: string, recipes: Recipe[], pantry:
   }
   const result = JSON.stringify(context);
   return result.length <= budget ? result : '{}'.slice(0, budget);
+}
+
+export function allowedRecipes(question: string, recipes: Recipe[], pantry: string[]) {
+  const rules = constraintsFor(question, recipes);
+  return recipes.filter(recipe => matchesConstraints(recipe, rules, pantry));
+}
+
+// Directional substitutions are optional variations, never exact inventory matches.
+const swaps: [string, string, string][] = [
+  ['波本威士忌', '黑麦威士忌', '辛香更明显，甜感减弱'],
+  ['黑麦威士忌', '波本威士忌', '香草与焦糖感更突出'],
+  ['白朗姆酒', '金色朗姆酒', '酒色较深，带少许木香'],
+  ['金色朗姆酒', '白朗姆酒', '口感更轻，木香减弱'],
+  ['伦敦干金酒', '老汤姆金酒', '甜感更明显，可少放糖浆'],
+  ['青柠汁', '柠檬汁', '酸香更柔和，少了青柠的清香'],
+  ['柠檬汁', '青柠汁', '青皮香更浓，先少量加入再调整'],
+  ['糖浆', '蜂蜜糖浆', '增加蜜香，按甜度少量添加'],
+  ['蜂蜜糖浆', '糖浆', '减少花香，甜度按口味调整'],
+  ['苏打水', '汤力水', '增加苦味与甜味'],
+  ['汤力水', '苏打水', '苦甜感减弱，更清淡'],
+];
+
+export function substitutes(missing: string[], pantry: string[], question = '') {
+  const rules = question && constraintsFor(question, []);
+  return missing.flatMap(name => {
+    const swap = swaps.find(([from]) => from === normalizeIngredient(name));
+    if (!swap) return [];
+    const [, to, taste] = swap;
+    const owned = pantry.find(item => satisfies(normalizeIngredient(item), to));
+    const replacement = owned || to;
+    if (rules && ((rules.alcoholFree && isAlcoholicIngredient(replacement))
+      || rules.exclusions.some(term => excludedIngredient(replacement, term))
+      || (rules.pantryOnly && !owned))) return [];
+    return [{ name, replacement, taste, owned: !!owned }];
+  });
+}
+
+export function canSubstitute(missing: string[], pantry: string[]) {
+  return missing.length > 0 && substitutes(missing, pantry).filter(item => item.owned).length === missing.length;
 }

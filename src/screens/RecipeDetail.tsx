@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   ArrowLeft,
   BookOpen,
@@ -17,20 +17,15 @@ import {
   Timer,
   Trash2,
 } from "lucide-react";
-import { missingFor, normalizeIngredient } from "../domain";
+import { missingFor, normalizeIngredient, substitutes } from "../domain";
 import { storage } from "../storage";
 import type { Recipe } from "../types";
 import { Note, Dialog, strengthLabel, SectionHeading, romanNumeral } from "../ui/shared";
 import { CocktailVisual } from "../ui/RecipeVisuals";
 
-/** 1 oz ≈ 30 ml, as in the recipe sources; jigger-friendly quarter ounces. */
-const formatOunces = (ml: number) => {
-  const ounces = ml / 30;
-  return String(
-    ounces >= 0.25 ? Math.round(ounces * 4) / 4 : Math.round(ounces * 100) / 100,
-  );
-};
+import { duration, formatOunces, progressKey, quantity, readProgress, scaledStep, stepIngredients } from "../making";
 export function RecipeDetail({
+  question,
   recipe,
   pantry,
   favorite,
@@ -45,6 +40,7 @@ export function RecipeDetail({
   onCopy,
   onDelete,
 }: {
+  question: string;
   recipe: Recipe;
   pantry: string[];
   favorite: boolean;
@@ -60,10 +56,16 @@ export function RecipeDetail({
   onCopy: () => void;
   onDelete: () => void;
 }) {
-  const [scale, setScale] = useState(1);
+  const [saved] = useState(() => readProgress(recipe));
+  const [scale, setScale] = useState(saved?.scale ?? 1);
   const [making, setMaking] = useState(false);
-  const [completed, setCompleted] = useState<number[]>([]);
-  const [seconds, setSeconds] = useState(0);
+  const [index, setIndex] = useState(saved?.index ?? 0);
+  const [completed, setCompleted] = useState<number[]>(saved?.done ?? []);
+  const [seconds, setSeconds] = useState(saved?.elapsed ?? 0);
+  const [speaking, setSpeaking] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const sound = useRef<AudioContext | null>(null);
   const [running, setRunning] = useState(false);
   const [draftNote, setDraftNote] = useState(note);
   const [didFinish, setDidFinish] = useState(false);
@@ -73,6 +75,55 @@ export function RecipeDetail({
     storage.saveVolumeUnit(unit);
   };
   const missing = missingFor(recipe, pantry);
+  const alternatives = substitutes(missing, pantry, question);
+  const steps = recipe.steps.map(step => scaledStep(step, scale, volumeUnit));
+  const step = steps[index] || "";
+  const needed = stepIngredients(step, recipe.ingredients);
+  const target = duration(step);
+  const display = target ? Math.max(0, target - seconds) : seconds;
+  const go = (next: number) => {
+    setRunning(false);
+    setSeconds(0);
+    setIndex(next);
+  };
+  useEffect(() => {
+    if (!making || didFinish) return;
+    try {
+      localStorage.setItem(progressKey(recipe), JSON.stringify({
+        steps: JSON.stringify(recipe.steps), index, done: completed, scale, elapsed: seconds,
+      }));
+    } catch { setSaveFailed(true); }
+  }, [recipe, making, didFinish, index, completed, scale, seconds]);
+  useEffect(() => {
+    if (making) panel.current?.scrollIntoView({ block: "start" });
+  }, [making, index]);
+  useEffect(() => {
+    if (!making || !speaking || didFinish || !window.speechSynthesis) return;
+    const voice = new SpeechSynthesisUtterance(step);
+    voice.lang = "zh-CN";
+    window.speechSynthesis.speak(voice);
+    return () => window.speechSynthesis.cancel();
+  }, [step, speaking, making, didFinish, index]);
+  useEffect(() => () => { void sound.current?.close(); }, []);
+  useEffect(() => {
+    if (!running || !target || seconds < target) return;
+    setRunning(false);
+    navigator.vibrate?.([180, 100, 180]);
+    const ctx = sound.current;
+    if (ctx) {
+      const tone = ctx.createOscillator();
+      const gain = ctx.createGain();
+      gain.gain.value = 0.12;
+      tone.connect(gain).connect(ctx.destination);
+      tone.start();
+      tone.stop(ctx.currentTime + 0.45);
+    }
+  }, [seconds, target, running]);
+  const finish = () => {
+    setRunning(false);
+    setDidFinish(true);
+    try { localStorage.removeItem(progressKey(recipe)); } catch { /* Best effort. */ }
+  };
   const noteDirty = JSON.stringify(note) !== JSON.stringify(draftNote);
   const allowLeave = () =>
     !noteDirty || window.confirm("口味笔记还没有保存，确定放弃修改？");
@@ -123,7 +174,7 @@ export function RecipeDetail({
       document.removeEventListener("visibilitychange", visibility);
     };
   }, [making]);
-  const time = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+  const time = `${String(Math.floor(display / 60)).padStart(2, "0")}:${String(display % 60).padStart(2, "0")}`;
   return (
     <Dialog
       label={`${recipe.name}配方`}
@@ -199,12 +250,13 @@ export function RecipeDetail({
         <button
           className={`button primary make-button ${making ? "making" : ""}`}
           onClick={() => {
+            if (!making && didFinish) { go(0); setCompleted([]); setDidFinish(false); }
             setMaking((value) => !value);
             if (making) setRunning(false);
           }}
         >
           {making ? <BookOpen size={18} /> : <Play size={18} />}
-          {making ? "返回阅读模式" : "开始调制"}
+          {making ? "返回阅读模式" : (saved || completed.length || seconds) && !didFinish ? "继续调制" : "开始调制"}
           <span>
             {making
               ? `${completed.length} / ${recipe.steps.length} 步`
@@ -212,14 +264,35 @@ export function RecipeDetail({
           </span>
         </button>
         {making && (
-          <div className="making-panel">
+          <div className="making-panel focus-step" ref={panel}>
+            <div className="focus-meta">
+              <b>{recipe.name} · {scale} 杯</b>
+              <button onClick={() => { setRunning(false); setMaking(false); }}>返回阅读</button>
+            </div>
+            <div className="small-label">第 {index + 1} / {steps.length} 步</div>
+            <h2 aria-live="polite">{step}</h2>
+            <small>{needed === recipe.ingredients ? "全杯备料" : "本步用料"}</small>
+            <div className="focus-amounts">
+              {needed.map((item, i) => (
+                <span key={i}>{item.name}{item.optional && "（可选）"} <b>{quantity(item, scale, volumeUnit)}</b></span>
+              ))}
+            </div>
             <div className="making-title">
               <Timer size={19} />
-              <strong>调制计时</strong>
+              <strong role="status">{target ? display ? "倒计时" : "时间到" : "正计时"}</strong>
               <span>{time}</span>
               <button
                 className="icon-button"
-                onClick={() => setRunning((value) => !value)}
+                onClick={() => {
+                  if (!running && target) {
+                    if (!display) setSeconds(0);
+                    try {
+                      sound.current ??= new AudioContext();
+                      void sound.current.resume().catch(() => {});
+                    } catch { /* Vibration or visual feedback only. */ }
+                  }
+                  setRunning(!running);
+                }}
                 aria-label={running ? "暂停计时" : "开始计时"}
               >
                 {running ? <Pause size={17} /> : <Play size={17} />}
@@ -242,7 +315,21 @@ export function RecipeDetail({
                 }}
               />
             </div>
-            <p>完成一步就勾选；支持的设备会保持屏幕常亮。</p>
+            <div className="focus-nav">
+              <button className="button outline" disabled={!index} onClick={() => go(index - 1)}>上一步</button>
+              <button className="button primary" disabled={didFinish} onClick={() => {
+                const done = [...new Set([...completed, index])];
+                setCompleted(done);
+                if (index + 1 < steps.length) go(index + 1);
+                else if (done.length !== steps.length) go(steps.findIndex((_, i) => !done.includes(i)));
+                else if (onComplete()) finish();
+              }}>{didFinish ? "已记录" : index + 1 < steps.length ? "下一步" : steps.some((_, i) => i !== index && !completed.includes(i)) ? "补齐步骤" : "完成并记录"}</button>
+            </div>
+            <div className="focus-meta">
+              {window.speechSynthesis && <button aria-pressed={speaking} onClick={() => setSpeaking(!speaking)}>{speaking ? "关闭朗读" : "朗读步骤"}</button>}
+              <button onClick={() => { go(0); setCompleted([]); setDidFinish(false); }}>重新开始</button>
+            </div>
+            {saveFailed && <p role="alert">本机无法保存制作进度</p>}
           </div>
         )}
         <SectionHeading title="所需材料">
@@ -325,12 +412,16 @@ export function RecipeDetail({
             </div>
           ))}
         </div>
+        {!!alternatives.length && <div className="variations">
+          <b>替代建议 · 风味会变化</b>
+          {alternatives.map(a => <p key={a.name}>{a.name} → <strong>{a.replacement}</strong>（{a.owned ? "柜中已有" : "需另备"}）<br />{a.taste}</p>)}
+        </div>}
         <SectionHeading
           title="调制步骤"
           count={making ? "点击勾选" : `${recipe.steps.length} 步`}
         />
         <ol className={`steps ${making ? "interactive" : ""}`}>
-          {recipe.steps.map((step, index) => (
+          {steps.map((step, index) => (
             <li
               key={index}
               className={completed.includes(index) && making ? "done" : ""}
@@ -372,8 +463,7 @@ export function RecipeDetail({
             disabled={completed.length < recipe.steps.length || didFinish}
             onClick={() => {
               if (onComplete()) {
-                setRunning(false);
-                setDidFinish(true);
+                finish();
               }
             }}
           >

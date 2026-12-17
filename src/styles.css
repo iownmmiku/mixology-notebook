@@ -4481,3 +4481,42 @@ textarea::placeholder {
   background-image: var(--grain);
   background-attachment: local;
 }
+
+/* Shopping list and guided mixing */
+.market, .variations, .focus-step { overflow-wrap: anywhere; }
+.market { margin: 20px 0; padding: clamp(14px, 3vw, 26px); }
+.market-line, .market-tabs, .focus-nav, .focus-meta, .focus-amounts, .market-drinks {
+  display: flex; align-items: center; gap: 10px;
+}
+.market-line, .focus-meta { justify-content: space-between; }
+.market-line { padding: 6px 0; border-bottom: 1px dotted var(--line); }
+.market-line input:not([type=checkbox]) { min-width: 0; flex: 1; padding: 10px 6px; background: transparent; border: 0; }
+.market-line label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.market-line input[type=checkbox] { accent-color: var(--red); width: 20px; height: 20px; flex: none; }
+.market-line button, .focus-meta button, .market-drinks button {
+  color: var(--red); font-size: 14px; min-height: 40px; font-weight: 700;
+}
+.market-line button { flex: none; }
+.market-tabs { margin: 20px 0 10px; gap: 0; }
+.market-tabs button { border: 1px solid; flex: 1; min-height: 40px; font-size: 13px; }
+.market-tabs button[aria-pressed=true] { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+.market summary { cursor: pointer; padding: 15px 0; font-weight: 700; font-size: 15px; }
+.market summary b { display: inline-block; color: var(--red); font-size: 13px; margin-left: 6px; }
+.market details { border-bottom: 1px dotted var(--ink-soft); padding-bottom: 4px; }
+.market small { color: var(--ink-soft); }
+.market .button { margin: 10px 0; }
+.market-drinks, .focus-amounts { flex-wrap: wrap; }
+.market-drinks button { text-decoration: underline; text-underline-offset: 4px; }
+.variations { margin-top: 20px; border-left: 3px solid var(--red); padding: 6px 14px; background: var(--paper-dark); font-size: 14px; line-height: 1.7; }
+.variations p { margin: 7px 0; }
+.focus-step { scroll-margin: 12px; padding: 12px clamp(12px, 3vw, 24px); border-top: 4px double; }
+.focus-meta { margin-bottom: 10px; font-size: 14px; }
+.focus-meta button { flex-shrink: 0; }
+.focus-step h2 { font-size: clamp(21px, 4vw, 26px); line-height: 1.6; margin: 16px 0; }
+.focus-amounts { font-size: 14px; gap: 6px 14px; border-block: 1px dotted; padding: 14px 0; margin-bottom: 16px; }
+.focus-amounts b { color: var(--red); white-space: nowrap; }
+.focus-step .making-title .icon-button { width: 40px; height: 40px; }
+.focus-step .making-title strong { font-size: 12px; letter-spacing: 0; }
+.focus-nav { margin: 22px 0 6px; }
+.focus-nav .button { flex: 1; padding-inline: 4px; }
+.focus-step .focus-meta:last-child { margin: 0; }
